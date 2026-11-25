@@ -1,0 +1,77 @@
+# ==========================================
+# Operating System Files
+# ==========================================
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+*.log
+*.tmp
+*.bak
+
+# ==========================================
+# IDE & Editors
+# ==========================================
+.idea/
+.vscode/
+*.iml
+*.ipr
+*.iws
+
+# ==========================================
+# Node / Web (Next.js)
+# ==========================================
+**/node_modules/
+**/.next/
+**/out/
+**/.vercel/
+**/package-lock.json.bak
+
+# ==========================================
+# Flutter / Android / iOS Build Artifacts
+# ==========================================
+**/.dart_tool/
+**/.flutter-plugins-dependencies
+**/.pub-cache/
+**/.pub/
+**/build/
+**/android/.gradle/
+**/.gradle/
+**/local.properties
+**/android/local.properties
+**/android/app/debug/
+**/android/app/profile/
+**/android/app/release/
+**/ios/.symlinks/
+**/ios/Pods/
+**/ios/Flutter/.last_build_id
+
+# ==========================================
+# Security & Credentials (CRITICAL - NEVER COMMIT)
+# ==========================================
+*serviceAccountKey.json
+*firebase-adminsdk*
+**/.env*
+!**/.env.example
+**/lib/utils/env.dart
+**/lib/firebase_options.dart
+**/android/app/google-services.json
+**/ios/Runner/GoogleService-Info.plist
+
+# ==========================================
+# Local SQLite Device Dumps & Test DBs
+# ==========================================
+**/data _deviceuser/
+*.db
+!**/assets/database/*.db
+
+# ==========================================
+# Large Binary / Temporary Docs
+# ==========================================
+*.pdf
+analyze_*.txt
+test_qwen.dart
+payload.json
