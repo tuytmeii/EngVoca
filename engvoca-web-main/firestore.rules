@@ -40,7 +40,11 @@ service cloud.firestore {
              'isBanned',
              'dailyGoal',
              'learningLevel',
-             'forceSyncRequested'
+             'forceSyncRequested',
+             'plan',
+             'planStartedAt',
+             'planExpiresAt',
+             'totalSpent'
            ]));
       
       // Subcollections: wordProgress, badges, studyTimeHistory, practiceHistory, savedWords, quizResults
@@ -122,6 +126,26 @@ service cloud.firestore {
     match /feedback/{docId} {
       allow read: if isAdmin() || (request.auth != null && request.auth.uid == resource.data.userId);
       allow create: if request.auth != null && request.auth.uid == request.resource.data.userId;
+      allow update, delete: if isAdmin();
+    }
+
+    // ==========================================
+    // VIP SUBSCRIPTION SYSTEM
+    // ==========================================
+
+    // Plans Collection - Public read (pricing page), Admin write
+    match /plans/{planId} {
+      allow read: if true;
+      allow create, update, delete: if isAdmin();
+    }
+
+    // Payments Collection - User reads own, Admin reads all, System creates
+    match /payments/{paymentId} {
+      // Admin can read all payments; user can read their own
+      allow read: if isAdmin() || (request.auth != null && request.auth.uid == resource.data.userId);
+      // Authenticated users can create payment records (initiated from app)
+      allow create: if request.auth != null && request.auth.uid == request.resource.data.userId;
+      // Only admin can update/delete (e.g., mark refund, resolve disputes)
       allow update, delete: if isAdmin();
     }
   }

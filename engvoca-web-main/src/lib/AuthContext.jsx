@@ -42,6 +42,8 @@ export function AuthProvider({ children }) {
               learnedWords: 0,
               dailyGoal: 15,
               isOnboarded: false,
+              plan: "free",
+              totalSpent: 0,
             };
             await setDoc(doc(db, "users", firebaseUser.uid), newUserData, { merge: true });
             setUserData(newUserData);
@@ -82,6 +84,8 @@ export function AuthProvider({ children }) {
       learnedWords: 0,
       dailyGoal: 15,
       isOnboarded: false,
+      plan: "free",
+      totalSpent: 0,
     };
     await setDoc(doc(db, "users", result.user.uid), newUserData, { merge: true });
     return result.user;
@@ -103,6 +107,8 @@ export function AuthProvider({ children }) {
         learnedWords: 0,
         dailyGoal: 15,
         isOnboarded: false,
+        plan: "free",
+        totalSpent: 0,
       };
       await setDoc(doc(db, "users", result.user.uid), newUserData, { merge: true });
     }

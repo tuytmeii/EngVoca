@@ -54,6 +54,8 @@ const ROLE_PERMISSIONS = {
     "feedback.view", "feedback.manage",
     "announcements.view", "announcements.manage",
     "flags.view",
+    "revenue.view",
+    "plans.view",
   ],
 
   editor: [
@@ -115,4 +117,6 @@ export const NAV_PERMISSIONS = {
   "/admin/feedback": "feedback.view",
   "/admin/announcements": "announcements.view",
   "/admin/flags": "flags.view",
+  "/admin/revenue": "revenue.view",
+  "/admin/plans": "plans.view",
 };

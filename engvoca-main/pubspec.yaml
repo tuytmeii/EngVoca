@@ -67,6 +67,9 @@ dependencies:
   cached_network_image: ^3.4.1
   url_launcher: ^6.3.0
 
+  # ✅ NEW: Payment (MoMo/VNPay)
+  crypto: ^3.0.3
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

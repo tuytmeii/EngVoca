@@ -42,6 +42,12 @@ class User {
   final String? lastSyncedAt;           // ISO8601 or Firestore Timestamp
   final String lastChangeSource;        // 'web' or 'mobile'
 
+  // ✅ VIP Subscription System
+  final String plan;                    // 'free', 'plus', 'premium'
+  final DateTime? planStartedAt;        // When current plan started
+  final DateTime? planExpiresAt;        // When current plan expires
+  final int totalSpent;                 // Total amount spent (VND)
+
   User({
     required this.id,
     required this.email,
@@ -72,6 +78,11 @@ class User {
     this.totalLapses = 0,
     this.lastSyncedAt,
     this.lastChangeSource = 'mobile',
+    // VIP Subscription
+    this.plan = 'free',
+    this.planStartedAt,
+    this.planExpiresAt,
+    this.totalSpent = 0,
   });
 
   Map<String, dynamic> toMap() {
@@ -105,6 +116,11 @@ class User {
       'totalLapses': totalLapses,
       'lastSyncedAt': lastSyncedAt,
       'lastChangeSource': lastChangeSource,
+      // VIP Subscription
+      'plan': plan,
+      'planStartedAt': planStartedAt?.toIso8601String(),
+      'planExpiresAt': planExpiresAt?.toIso8601String(),
+      'totalSpent': totalSpent,
     };
   }
 
@@ -139,6 +155,11 @@ class User {
       'totalLapses': totalLapses,
       'lastSyncedAt': FieldValue.serverTimestamp(), // Always use server time
       'lastChangeSource': lastChangeSource,
+      // VIP Subscription
+      'plan': plan,
+      'planStartedAt': planStartedAt != null ? Timestamp.fromDate(planStartedAt!) : null,
+      'planExpiresAt': planExpiresAt != null ? Timestamp.fromDate(planExpiresAt!) : null,
+      'totalSpent': totalSpent,
     };
   }
 
@@ -193,6 +214,11 @@ class User {
       totalLapses: _parseInt(map['totalLapses'] ?? map['total_lapses']),
       lastSyncedAt: _parseTimestampString(map['lastSyncedAt'] ?? map['last_synced_at']),
       lastChangeSource: (map['lastChangeSource'] ?? map['last_change_source'] ?? 'mobile').toString(),
+      // VIP Subscription
+      plan: (map['plan'] ?? 'free').toString(),
+      planStartedAt: _parseDateTime(map['planStartedAt'] ?? map['plan_started_at']),
+      planExpiresAt: _parseDateTime(map['planExpiresAt'] ?? map['plan_expires_at']),
+      totalSpent: _parseInt(map['totalSpent'] ?? map['total_spent']),
     );
   }
 
@@ -296,6 +322,11 @@ class User {
     int? totalLapses,
     String? lastSyncedAt,
     String? lastChangeSource,
+    // VIP Subscription
+    String? plan,
+    DateTime? planStartedAt,
+    DateTime? planExpiresAt,
+    int? totalSpent,
   }) {
     return User(
       id: id ?? this.id,
@@ -325,6 +356,11 @@ class User {
       totalLapses: totalLapses ?? this.totalLapses,
       lastSyncedAt: lastSyncedAt ?? this.lastSyncedAt,
       lastChangeSource: lastChangeSource ?? this.lastChangeSource,
+      // VIP Subscription
+      plan: plan ?? this.plan,
+      planStartedAt: planStartedAt ?? this.planStartedAt,
+      planExpiresAt: planExpiresAt ?? this.planExpiresAt,
+      totalSpent: totalSpent ?? this.totalSpent,
     );
   }
 }

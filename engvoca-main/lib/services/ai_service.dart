@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:google_generative_ai/google_generative_ai.dart';
 import 'package:http/http.dart' as http;
 import '../utils/env.dart';
+import 'subscription_service.dart';
 
 class AiService {
   static final AiService _instance = AiService._internal();
@@ -18,6 +19,45 @@ class AiService {
 
   // ✅ Cache kết quả AI đã gọi (tránh gọi lại cùng prompt)
   final Map<String, String> _responseCache = {};
+
+  // ✅ VIP Subscription check
+  final SubscriptionService _subscriptionService = SubscriptionService();
+  String? _cachedUserPlan;
+
+  /// Check AI usage quota based on user's plan
+  Future<String?> _checkAiQuota() async {
+    try {
+      _cachedUserPlan ??= await _subscriptionService.getCurrentPlan();
+      final remaining = await _subscriptionService.getRemainingAiCalls(_cachedUserPlan!);
+      if (remaining <= 0) {
+        final planName = _cachedUserPlan == 'free' ? 'Free' : _cachedUserPlan == 'plus' ? 'Plus' : 'Premium';
+        return '🔒 Bạn đã hết lượt AI hôm nay (gói $planName).\n\n'
+            'Nâng cấp gói để có thêm lượt:\n'
+            '• Plus: 30 lượt/ngày\n'
+            '• Premium: Không giới hạn\n\n'
+            'Vào Cài đặt → Nâng cấp VIP để nâng cấp.';
+      }
+      return null;
+    } catch (e) {
+      print('⚠️ AI quota check error: $e');
+      return null; // On error, allow usage
+    }
+  }
+
+  /// Record AI usage after successful call
+  Future<void> _recordAiUsage() async {
+    try {
+      _cachedUserPlan ??= await _subscriptionService.getCurrentPlan();
+      await _subscriptionService.incrementAiUsage(_cachedUserPlan!);
+    } catch (e) {
+      print('⚠️ AI usage record error: $e');
+    }
+  }
+
+  /// Reset cached plan (call when user upgrades/downgrades)
+  void resetPlanCache() {
+    _cachedUserPlan = null;
+  }
 
   GenerativeModel get model {
     _model ??= GenerativeModel(
@@ -162,8 +202,11 @@ class AiService {
   Future<String> generateExamples(String word, {String? meaning}) async {
     final rateLimitMsg = _checkRateLimit();
     if (rateLimitMsg != null) return rateLimitMsg;
+    final quotaMsg = await _checkAiQuota();
+    if (quotaMsg != null) return quotaMsg;
     try {
       _recordRequest();
+      await _recordAiUsage();
       final prompt = '''
 Bạn là một giáo viên tiếng Anh chuyên nghiệp. Hãy tạo 3 câu ví dụ thực tế bằng tiếng Anh sử dụng từ "$word"${meaning != null ? ' (nghĩa: $meaning)' : ''}.
 
@@ -192,8 +235,11 @@ Trình bày theo format:
   Future<String> explainSynonyms(String word) async {
     final rateLimitMsg = _checkRateLimit();
     if (rateLimitMsg != null) return rateLimitMsg;
+    final quotaMsg = await _checkAiQuota();
+    if (quotaMsg != null) return quotaMsg;
     try {
       _recordRequest();
+      await _recordAiUsage();
       final prompt = '''
 Bạn là một giáo viên tiếng Anh. Hãy giải thích ngắn gọn sự khác biệt giữa từ "$word" với 2-3 từ đồng nghĩa phổ biến nhất của nó.
 
@@ -212,8 +258,11 @@ Yêu cầu:
   Future<String> explainUsage(String word) async {
     final rateLimitMsg = _checkRateLimit();
     if (rateLimitMsg != null) return rateLimitMsg;
+    final quotaMsg = await _checkAiQuota();
+    if (quotaMsg != null) return quotaMsg;
     try {
       _recordRequest();
+      await _recordAiUsage();
       final prompt = '''
 Bạn là một giáo viên tiếng Anh. Hãy giải thích cách sử dụng từ "$word" trong ngữ pháp tiếng Anh.
 
@@ -234,8 +283,11 @@ Yêu cầu:
   Future<String> evaluateSentence(String word, String sentence, {String? meaning}) async {
     final rateLimitMsg = _checkRateLimit();
     if (rateLimitMsg != null) return rateLimitMsg;
+    final quotaMsg = await _checkAiQuota();
+    if (quotaMsg != null) return quotaMsg;
     try {
       _recordRequest();
+      await _recordAiUsage();
       final prompt = '''
 Bạn là một giáo viên tiếng Anh. Học sinh vừa đặt câu sau sử dụng từ "$word"${meaning != null ? ' (nghĩa: $meaning)' : ''}:
 
@@ -258,8 +310,11 @@ Hãy phản hồi ngắn gọn, thân thiện.
   Future<String> generateStory(List<String> words) async {
     final rateLimitMsg = _checkRateLimit();
     if (rateLimitMsg != null) return rateLimitMsg;
+    final quotaMsg = await _checkAiQuota();
+    if (quotaMsg != null) return quotaMsg;
     try {
       _recordRequest();
+      await _recordAiUsage();
       final wordList = words.map((w) => '"$w"').join(', ');
       final prompt = '''
 Bạn là một nhà văn sáng tạo kiêm giáo viên tiếng Anh. Hãy viết một câu chuyện ngắn thú vị, hài hước bằng tiếng Anh sử dụng TẤT CẢ các từ sau: $wordList.
@@ -329,9 +384,12 @@ Chat naturally about any topic the user wants. Be fun, engaging, and helpful.'''
   }) async {
     final rateLimitMsg = _checkRateLimit();
     if (rateLimitMsg != null) return rateLimitMsg;
+    final quotaMsg = await _checkAiQuota();
+    if (quotaMsg != null) return quotaMsg;
 
     try {
       _recordRequest();
+      await _recordAiUsage();
 
       final scenarioDesc = scenarioPrompts[scenario] ?? scenarioPrompts['free_chat']!;
 

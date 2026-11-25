@@ -23,6 +23,8 @@ import {
   Megaphone,
   ToggleLeft,
   Trash2,
+  DollarSign,
+  Crown,
 } from "lucide-react";
 import { useState, useEffect } from "react";
 
@@ -46,6 +48,13 @@ const NAV_SECTIONS = [
       { href: "/admin/users", label: "Users", icon: Users, permission: "users.view" },
       { href: "/admin/sync", label: "Sync", icon: RefreshCw, permission: "sync.view" },
       { href: "/admin/logs", label: "Audit Log", icon: ClipboardList, permission: "logs.view" },
+    ],
+  },
+  {
+    title: "Doanh thu",
+    items: [
+      { href: "/admin/revenue", label: "Doanh thu", icon: DollarSign, permission: "revenue.view" },
+      { href: "/admin/plans", label: "Gói VIP", icon: Crown, permission: "plans.view" },
     ],
   },
   {

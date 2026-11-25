@@ -1490,3 +1490,197 @@ export async function softDeleteFeedback(adminUid, ticketId) {
   });
   await writeAuditLog(adminUid, "DELETE_FEEDBACK", ticketId, {});
 }
+
+
+// ════════════════════════════════════════════
+//  PLANS & REVENUE
+// ════════════════════════════════════════════
+
+/**
+ * Get all subscription plans
+ */
+export async function getPlans() {
+  const snap = await getDocs(query(collection(db, "plans"), orderBy("order")));
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+}
+
+/**
+ * Update a plan
+ */
+export async function updatePlan(adminUid, planId, changes) {
+  await updateDoc(doc(db, "plans", planId), {
+    ...changes,
+    updatedAt: serverTimestamp(),
+  });
+  await writeAuditLog(adminUid, "UPDATE_PLAN", planId, { changedFields: Object.keys(changes) });
+}
+
+/**
+ * Get revenue statistics
+ */
+export async function getRevenueStats() {
+  const paymentsSnap = await getDocs(collection(db, "payments"));
+  const payments = paymentsSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+
+  const completed = payments.filter((p) => p.status === "completed");
+  const totalRevenue = completed.reduce((sum, p) => sum + (p.amount || 0), 0);
+
+  // This month
+  const now = new Date();
+  const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+  const startOfLastMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  const endOfLastMonth = new Date(now.getFullYear(), now.getMonth(), 0);
+
+  const thisMonth = completed.filter((p) => {
+    const d = p.createdAt?.toDate ? p.createdAt.toDate() : new Date(p.createdAt);
+    return d >= startOfMonth;
+  });
+  const lastMonth = completed.filter((p) => {
+    const d = p.createdAt?.toDate ? p.createdAt.toDate() : new Date(p.createdAt);
+    return d >= startOfLastMonth && d <= endOfLastMonth;
+  });
+
+  const thisMonthRevenue = thisMonth.reduce((sum, p) => sum + (p.amount || 0), 0);
+  const lastMonthRevenue = lastMonth.reduce((sum, p) => sum + (p.amount || 0), 0);
+  const growthPercent = lastMonthRevenue > 0
+    ? Math.round(((thisMonthRevenue - lastMonthRevenue) / lastMonthRevenue) * 100)
+    : thisMonthRevenue > 0 ? 100 : 0;
+
+  // Active subscriptions
+  const activeSubscriptions = completed.filter((p) => {
+    if (!p.expiresAt) return false;
+    const exp = p.expiresAt?.toDate ? p.expiresAt.toDate() : new Date(p.expiresAt);
+    return exp > now;
+  }).length;
+
+  return {
+    totalRevenue,
+    thisMonthRevenue,
+    lastMonthRevenue,
+    growthPercent,
+    totalTransactions: payments.length,
+    successfulTransactions: completed.length,
+    failedTransactions: payments.filter((p) => p.status === "failed").length,
+    activeSubscriptions,
+  };
+}
+
+/**
+ * Get revenue by month (for chart)
+ */
+export async function getRevenueByMonth(months = 6) {
+  const paymentsSnap = await getDocs(collection(db, "payments"));
+  const completed = paymentsSnap.docs
+    .map((d) => d.data())
+    .filter((p) => p.status === "completed");
+
+  const monthlyData = [];
+  const now = new Date();
+  for (let i = months - 1; i >= 0; i--) {
+    const start = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    const end = new Date(now.getFullYear(), now.getMonth() - i + 1, 0, 23, 59, 59);
+    const label = start.toLocaleDateString("vi-VN", { month: "short", year: "2-digit" });
+    const monthPayments = completed.filter((p) => {
+      const d = p.createdAt?.toDate ? p.createdAt.toDate() : new Date(p.createdAt);
+      return d >= start && d <= end;
+    });
+    monthlyData.push({
+      month: label,
+      revenue: monthPayments.reduce((sum, p) => sum + (p.amount || 0), 0),
+      transactions: monthPayments.length,
+    });
+  }
+  return monthlyData;
+}
+
+/**
+ * Get revenue breakdown by plan
+ */
+export async function getRevenueByPlan() {
+  const paymentsSnap = await getDocs(collection(db, "payments"));
+  const completed = paymentsSnap.docs
+    .map((d) => d.data())
+    .filter((p) => p.status === "completed");
+
+  const byPlan = {};
+  completed.forEach((p) => {
+    const plan = p.plan || "unknown";
+    if (!byPlan[plan]) byPlan[plan] = { revenue: 0, count: 0 };
+    byPlan[plan].revenue += p.amount || 0;
+    byPlan[plan].count++;
+  });
+
+  return Object.entries(byPlan).map(([name, data]) => ({
+    name: name.charAt(0).toUpperCase() + name.slice(1),
+    value: data.revenue,
+    count: data.count,
+  }));
+}
+
+/**
+ * Get payment method distribution
+ */
+export async function getPaymentMethodStats() {
+  const paymentsSnap = await getDocs(collection(db, "payments"));
+  const completed = paymentsSnap.docs
+    .map((d) => d.data())
+    .filter((p) => p.status === "completed");
+
+  const byMethod = {};
+  completed.forEach((p) => {
+    const method = p.method || "unknown";
+    if (!byMethod[method]) byMethod[method] = 0;
+    byMethod[method]++;
+  });
+
+  const labels = {
+    momo: "MoMo",
+    vnpay: "VNPay",
+    bank_transfer: "Chuyển khoản",
+    demo: "Demo",
+  };
+
+  return Object.entries(byMethod).map(([method, count]) => ({
+    name: labels[method] || method,
+    value: count,
+  }));
+}
+
+/**
+ * Get recent payments (for table)
+ */
+export async function getPaymentHistory({ pageSize = 20 } = {}) {
+  const q = query(
+    collection(db, "payments"),
+    orderBy("createdAt", "desc"),
+    limit(pageSize)
+  );
+  const snap = await getDocs(q);
+  return snap.docs.map((d) => {
+    const data = d.data();
+    return {
+      id: d.id,
+      ...data,
+      createdAt: data.createdAt?.toDate ? data.createdAt.toDate().toISOString() : data.createdAt,
+      completedAt: data.completedAt?.toDate ? data.completedAt.toDate().toISOString() : data.completedAt,
+      expiresAt: data.expiresAt?.toDate ? data.expiresAt.toDate().toISOString() : data.expiresAt,
+    };
+  });
+}
+
+/**
+ * Get user plan distribution (for pie chart)
+ */
+export async function getPlanDistribution() {
+  const usersSnap = await getDocs(collection(db, "users"));
+  const dist = { free: 0, plus: 0, premium: 0 };
+  usersSnap.docs.forEach((d) => {
+    const plan = d.data().plan || "free";
+    if (dist[plan] !== undefined) dist[plan]++;
+    else dist.free++;
+  });
+  return Object.entries(dist).map(([name, value]) => ({
+    name: name.charAt(0).toUpperCase() + name.slice(1),
+    value,
+  }));
+}

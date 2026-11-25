@@ -17,6 +17,7 @@ import '../widgets/feedback_dialog.dart';
 import '../db/database_helper.dart';
 import '../services/level_service.dart';
 import 'dart:io';
+import 'subscription_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -280,6 +281,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     setState(() {});
                   }
                 },
+                isDark: isDark,
+              ),
+              _divider(isDark),
+              _tile(
+                icon: Icons.diamond_rounded,
+                iconColor: const Color(0xFFD97706),
+                title: 'Nâng cấp VIP',
+                subtitle: 'Mở khóa tất cả tính năng',
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SubscriptionScreen())),
                 isDark: isDark,
               ),
               _divider(isDark),
