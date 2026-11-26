@@ -500,6 +500,11 @@ body {
   color: var(--gray-500);
 }
 
+.admin-badge-purple {
+  background: rgba(139, 92, 246, 0.12);
+  color: #7c3aed;
+}
+
 /* Admin status dot */
 .admin-dot {
   width: 8px;
@@ -538,6 +543,10 @@ body {
 }
 [data-theme="dark"] .admin-badge-gray {
   background: rgba(107, 114, 128, 0.15);
+}
+[data-theme="dark"] .admin-badge-purple {
+  background: rgba(139, 92, 246, 0.2);
+  color: #a78bfa;
 }
 
 /* ===== PREMIUM ADMIN REDESIGN ===== */
