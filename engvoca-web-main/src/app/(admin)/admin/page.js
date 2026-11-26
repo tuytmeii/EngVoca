@@ -9,6 +9,9 @@ import {
   getTopTopics,
   getXpDistribution,
   getDailyStatsHistory,
+  getUserGrowthByMonth,
+  getConversionFunnel,
+  getTopicLearningStats,
 } from "@/lib/adminService";
 import StatCard from "@/components/admin/StatCard";
 import AuditLogViewer from "@/components/admin/AuditLogViewer";
@@ -64,6 +67,9 @@ export default function AdminDashboardPage() {
   const [topicsData, setTopicsData] = useState([]);
   const [xpData, setXpData] = useState([]);
   const [historyData, setHistoryData] = useState([]);
+  const [growthData, setGrowthData] = useState([]);
+  const [funnel, setFunnel] = useState(null);
+  const [topicStats, setTopicStats] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -74,13 +80,19 @@ export default function AdminDashboardPage() {
   async function loadDashboard() {
     setLoading(true);
     try {
-      const [statsResult, streaks, topics, xp, history] = await Promise.all([
+      const [statsResult, streaks, topics, xp, history, growth, funnelRes, topicLearn] = await Promise.all([
         getDashboardStats(),
         getStreakDistribution(),
         getTopTopics(),
         getXpDistribution(),
         getDailyStatsHistory(14),
+        getUserGrowthByMonth(6).catch(() => []),
+        getConversionFunnel().catch(() => null),
+        getTopicLearningStats().catch(() => []),
       ]);
+      setGrowthData(growth);
+      setFunnel(funnelRes);
+      setTopicStats(topicLearn);
 
       setStats(statsResult);
       setStreakData(streaks);
@@ -355,6 +367,100 @@ export default function AdminDashboardPage() {
           )}
         </motion.div>
       </div>
+
+      {/* Phase 2: User Growth + Conversion Funnel + Topic Learning */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <motion.div
+          initial={{ opacity: 0, y: 30 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.5, ease: [0.4, 0, 0.2, 1] }}
+          className="glass-panel hover-lift p-6"
+        >
+          <h3 className="text-sm font-bold text-foreground mb-1">👥 Tăng trưởng Users</h3>
+          <p className="text-xs text-gray-400 mb-6">User mới theo tháng (6 tháng gần nhất)</p>
+          {growthData.length > 0 ? (
+            <ResponsiveContainer width="100%" height={240}>
+              <BarChart data={growthData}>
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--border-color)" vertical={false} />
+                <XAxis dataKey="name" tick={{ fontSize: 11, fill: "var(--gray-500)" }} axisLine={false} tickLine={false} />
+                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: "var(--gray-500)" }} axisLine={false} tickLine={false} />
+                <Tooltip content={<ChartTooltipContent />} />
+                <Bar dataKey="newUsers" name="User mới" fill="#3b82f6" radius={[6, 6, 0, 0]} />
+                <Bar dataKey="total" name="Tổng users" fill="#10b981" radius={[6, 6, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          ) : (
+            <div className="h-60 flex items-center justify-center text-sm text-gray-400">Chưa có dữ liệu</div>
+          )}
+        </motion.div>
+
+        <motion.div
+          initial={{ opacity: 0, y: 30 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.52, ease: [0.4, 0, 0.2, 1] }}
+          className="glass-panel hover-lift p-6"
+        >
+          <h3 className="text-sm font-bold text-foreground mb-1">💎 Conversion Funnel</h3>
+          <p className="text-xs text-gray-400 mb-6">Free → Plus/Premium → Premium</p>
+          {funnel ? (
+            <div className="space-y-4">
+              {funnel.steps.map((s, i) => (
+                <div key={s.name}>
+                  <div className="flex justify-between text-xs mb-1">
+                    <span className="text-gray-500">{s.name}</span>
+                    <span className="font-bold text-foreground font-mono">{s.value} ({s.rate}%)</span>
+                  </div>
+                  <div className="h-3 rounded-full bg-gray-100 dark:bg-gray-800 overflow-hidden">
+                    <div
+                      className="h-full rounded-full"
+                      style={{ width: `${Math.max(s.rate, s.value > 0 ? 2 : 0)}%`, background: CHART_COLORS[i % CHART_COLORS.length] }}
+                    />
+                  </div>
+                </div>
+              ))}
+              <p className="text-xs text-gray-400 pt-2">Plus → Premium: <b>{funnel.plusToPremium}%</b> (trong nhóm trả phí)</p>
+            </div>
+          ) : (
+            <div className="h-48 flex items-center justify-center text-sm text-gray-400">Chưa có dữ liệu</div>
+          )}
+        </motion.div>
+      </div>
+
+      <motion.div
+        initial={{ opacity: 0, y: 30 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.54, ease: [0.4, 0, 0.2, 1] }}
+        className="glass-panel hover-lift p-6"
+      >
+        <h3 className="text-sm font-bold text-foreground mb-1">🎓 Thống kê học theo Chủ đề</h3>
+        <p className="text-xs text-gray-400 mb-4">Số từ, người học và tỉ lệ hoàn thành trung bình</p>
+        {topicStats.length > 0 ? (
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="text-left text-gray-400">
+                  <th className="py-2">Chủ đề</th>
+                  <th className="py-2">Số từ</th>
+                  <th className="py-2">Người học</th>
+                  <th className="py-2">Hoàn thành TB</th>
+                </tr>
+              </thead>
+              <tbody>
+                {topicStats.map((t) => (
+                  <tr key={t.name} className="border-t border-gray-100 dark:border-gray-800">
+                    <td className="py-2 font-semibold text-foreground">{t.name}</td>
+                    <td className="py-2 font-mono">{t.words}</td>
+                    <td className="py-2 font-mono">{t.learners}</td>
+                    <td className="py-2 font-mono">{t.completionRate}%</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="h-24 flex items-center justify-center text-sm text-gray-400">Chưa có dữ liệu</div>
+        )}
+      </motion.div>
 
       {/* XP Distribution + Audit Log Row */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

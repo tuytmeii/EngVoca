@@ -1684,3 +1684,91 @@ export async function getPlanDistribution() {
     value,
   }));
 }
+
+// ===== PHASE 2: ENHANCED ADMIN STATS =====
+
+function toMillis(v) {
+  if (!v) return 0;
+  if (typeof v.toMillis === "function") return v.toMillis();
+  const t = new Date(v).getTime();
+  return Number.isNaN(t) ? 0 : t;
+}
+
+/**
+ * User growth by month (new users + cumulative)
+ */
+export async function getUserGrowthByMonth(months = 6) {
+  const snap = await getDocs(collection(db, "users"));
+  const now = new Date();
+  const buckets = [];
+  for (let i = months - 1; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    buckets.push({
+      key: `${d.getFullYear()}-${d.getMonth()}`,
+      name: `T${d.getMonth() + 1}/${String(d.getFullYear()).slice(2)}`,
+      newUsers: 0,
+      total: 0,
+    });
+  }
+  const startMs = new Date(now.getFullYear(), now.getMonth() - (months - 1), 1).getTime();
+  let before = 0;
+  snap.docs.forEach((docSnap) => {
+    const ms = toMillis(docSnap.data().createdAt);
+    if (!ms) return;
+    if (ms < startMs) {
+      before++;
+      return;
+    }
+    const d = new Date(ms);
+    const b = buckets.find((x) => x.key === `${d.getFullYear()}-${d.getMonth()}`);
+    if (b) b.newUsers++;
+  });
+  let running = before;
+  buckets.forEach((b) => {
+    running += b.newUsers;
+    b.total = running;
+  });
+  return buckets.map(({ name, newUsers, total }) => ({ name, newUsers, total }));
+}
+
+/**
+ * Conversion funnel: All users -> Paid (Plus+Premium) -> Premium
+ */
+export async function getConversionFunnel() {
+  const snap = await getDocs(collection(db, "users"));
+  let total = 0, plus = 0, premium = 0;
+  snap.docs.forEach((d) => {
+    total++;
+    const plan = d.data().plan || "free";
+    if (plan === "plus") plus++;
+    else if (plan === "premium") premium++;
+  });
+  const paid = plus + premium;
+  const pct = (n, base) => (base > 0 ? Math.round((n / base) * 1000) / 10 : 0);
+  return {
+    steps: [
+      { name: "Tổng users", value: total, rate: 100 },
+      { name: "Trả phí (Plus+Premium)", value: paid, rate: pct(paid, total) },
+      { name: "Premium", value: premium, rate: pct(premium, total) },
+    ],
+    freeToPlus: pct(plus, total),
+    plusToPremium: pct(premium, paid),
+  };
+}
+
+/**
+ * Topic learning stats: words per topic + learners count (sampled)
+ */
+export async function getTopicLearningStats() {
+  const topics = (await getTopicsAdmin()).filter((t) => !t.parent_id);
+  return topics
+    .map((t) => ({
+      name: t.name,
+      words: t.total_words || 0,
+      learners: t.learner_count || 0,
+      completionRate: t.avg_completion || 0,
+      color: t.color_hex || "#3b82f6",
+    }))
+    .sort((a, b) => b.learners - a.learners || b.words - a.words)
+    .slice(0, 8);
+}
