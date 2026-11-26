@@ -1,20 +1,55 @@
-# Phase 3: Local LLM (Ollama) cho AI Service — Plan chi tiết
+# Phase 3: Local LLM (Ollama) cho AI Service — Plan chi tiết (v2)
 
-> Cập nhật: 2026-11-27 · Phương án triển khai: **A (Ollama trên PC + web proxy)** · Mục tiêu: demo đồ án, thiết kế để nâng cấp lên chạy thật sau này.
+> Cập nhật: 2026-11-27 · Phương án: **A (Ollama trên PC + web proxy)** · Môi trường test: **Web (Chrome/Edge) + Android emulator** · Mục tiêu: demo đồ án, thiết kế để nâng cấp lên chạy thật.
+>
+> **Thay đổi so với v1:** thêm mục 0 (môi trường đã kiểm tra), bước 3.0 (sửa lỗi trừ lượt AI), grounding bằng dữ liệu từ vựng, cache phía server, cắt lịch sử chat, bảng URL cho emulator.
 
-## 1. Hiện trạng (đã kiểm tra)
+## 0. Môi trường (đã kiểm tra ngày 2026-11-27)
+
+| Hạng mục | Trạng thái |
+|---|---|
+| GPU | RTX 3050 Laptop 4GB VRAM |
+| Ollama | v0.40.17, API `localhost:11434` hoạt động |
+| Model | `qwen2.5:3b` — **100% GPU**, dùng ~2.6/4GB VRAM, nạp mất ~7s, ~59 token/s |
+| Node.js | v24.18.0 |
+| Firebase Admin | `FIREBASE_PROJECT_ID / CLIENT_EMAIL / PRIVATE_KEY` đã có trong `.env.local` |
+| Thiết bị test | Android emulator `emulator-5554`, Chrome, Edge |
+| Tunnel (`cloudflared`) | **Chưa cài, chưa cần** cho emulator. Chỉ cài khi test điện thoại thật khác mạng hoặc demo |
+| `adb` | Không có trong PATH (không chặn việc test) |
+
+### URL proxy theo nơi chạy app
+
+| Nơi chạy | URL proxy |
+|---|---|
+| Web (Chrome/Edge) | `http://localhost:3000/api/ai` |
+| **Android emulator** | `http://10.0.2.2:3000/api/ai` |
+| Điện thoại thật cùng Wi-Fi | `http://<IP LAN máy, vd 192.168.1.40>:3000/api/ai` (cần mở firewall cổng 3000, chạy `next dev -H 0.0.0.0`) |
+| Điện thoại thật khác mạng / demo | `https://xxxx.trycloudflare.com/api/ai` (chạy `cloudflared tunnel --url http://localhost:3000`) |
+
+> Lưu ý Android: HTTP thường (không HTTPS) cần `usesCleartextTraffic=true` trong `AndroidManifest.xml` cho bản debug. Sẽ xử lý ở bước 3.3.
+
+### Quy trình khởi động mỗi lần test
+1. Làm nóng model: gọi API `/api/generate` với `keep_alive:"30m"` (script ở bước 3.6)
+2. Chạy web: `cd engvoca-web-main; npm run dev`
+3. Chạy emulator, rồi `flutter run -d emulator-5554`
+4. Kiểm tra `ollama ps` thấy `100% GPU`
+
+### Ghi chú kỹ thuật phát hiện được
+- Console PowerShell hiển thị tiếng Việt lỗi font; **khi benchmark phải ghi kết quả ra file UTF-8**, không đánh giá chất lượng qua console.
+- `ollama run ... --keepalive` bị treo ở chế độ tương tác khi chạy qua script; dùng API thay thế.
+
+## 1. Hiện trạng code (đã kiểm tra)
 
 | Hạng mục | Hiện trạng |
 |---|---|
-| Phần cứng | RTX 3050 Laptop 4GB VRAM, RAM 16GB |
-| Ollama | Đã cài (v0.40.17), đã pull `qwen2.5:3b` (1.9GB) |
-| `ai_service.dart` | Chuỗi gọi hiện tại: **Gemini → (retry) → OpenAI**. 6 hàm public (`generateExamples`, `explainSynonyms`, `explainUsage`, `evaluateSentence`, `generateStory`, `chat`) |
-| Điểm gọi AI | `_callAI(prompt)` cho 5 hàm đơn; `chat()` có luồng riêng (multi-turn, `_callOpenAIChat`) |
-| Quota theo gói | Đã làm ở Phase 1 (`_checkAiQuota`, `_recordAiUsage`), kiểm tra **ở client** |
-| Web | Next.js 16, đã có `firebase-admin` trong dependencies, `.env.local`; đã có thư mục `src/app/api/` |
-| Bảo mật hiện tại | `Env.dart` chứa API key trực tiếp trong app (cần xử lý, xem mục 7) |
+| `ai_service.dart` | Chuỗi hiện tại: **Gemini → (retry) → OpenAI**. 6 hàm public: `generateExamples`, `explainSynonyms`, `explainUsage`, `evaluateSentence`, `generateStory`, `chat` |
+| Luồng gọi | 5 hàm đơn qua `_callAI(prompt)` (có cache RAM theo `prompt.hashCode`); `chat()` gọi Gemini/OpenAI trực tiếp, **không cache, không retry** |
+| Model dữ liệu | `Word`: `word, pronunciation, meaning, example, pos, difficultyLevel`. `UserWordProgress`: `isDifficult, wrongCount, lapses, status` |
+| Chỗ gọi AI | `flashcard_screen.dart` (ví dụ, đồng nghĩa, cách dùng, chấm câu), `practice_result_screen.dart`, `ai_story_screen.dart`, `ai_chat_screen.dart` |
+| Hiện chỉ truyền `meaning` | `generateExamples`, `evaluateSentence`. **Chưa truyền** gì ngoài từ: `explainSynonyms`, `explainUsage`; `generateStory` chỉ nhận chữ, không nghĩa |
+| Web | Next.js 16, `firebase-admin` đã cài, đã có `src/app/api/` |
 
-**Chuỗi mới (đích):** `Ollama (qua proxy) → Gemini → OpenAI`
+**Chuỗi đích:** `Ollama (qua proxy) → Gemini → OpenAI`
 
 ## 2. Kiến trúc
 
@@ -22,7 +57,7 @@
 [Flutter app] --(Firebase ID token + prompt)--> [Next.js /api/ai]
                                                     |
                        verify token (firebase-admin) |
-                       check feature flag / rate limit
+                       feature flag / rate limit / cache
                                                     v
                                       [Ollama localhost:11434]
                                             | timeout/lỗi/output xấu
@@ -31,72 +66,88 @@
 ```
 
 Nguyên tắc:
-- **Ollama không bao giờ mở trực tiếp ra internet.** Chỉ proxy Next.js nói chuyện với `localhost:11434`.
-- Điện thoại truy cập proxy qua **tunnel** (Cloudflare Tunnel hoặc ngrok) hoặc cùng mạng LAN khi demo.
-- Proxy trả về cả `source`, `latencyMs`, để app/admin thống kê.
-- Fallback nằm **ở app** (giữ nguyên code Gemini/OpenAI hiện có), proxy chỉ cần báo lỗi rõ ràng → ít thay đổi, ít rủi ro.
+- **Ollama không bao giờ mở trực tiếp ra mạng.** Chỉ proxy nói chuyện với `localhost:11434`.
+- Tunnel (nếu dùng) chỉ trỏ vào **web (cổng 3000)**, không trỏ vào Ollama.
+- Proxy trả `source`, `latencyMs` để thống kê.
+- Fallback nằm **ở app** (giữ code Gemini/OpenAI hiện có), proxy chỉ báo lỗi rõ ràng.
 
 ## 3. Các giai đoạn
 
+### 3.0 Sửa lỗi trừ lượt AI (0.5 ngày) — làm TRƯỚC, độc lập với Ollama
+Lỗi phát hiện: cả 6 hàm gọi `_recordAiUsage()` **trước** khi gọi AI, nên lỗi mạng hoặc kết quả cache vẫn bị trừ lượt.
+- [ ] Chuyển trừ lượt xuống **sau khi** nhận kết quả thật
+- [ ] Không trừ lượt khi trả từ cache
+- [ ] Không trừ lượt khi trả chuỗi lỗi (`_handleError`)
+- [ ] Gom logic thành 1 hàm bọc dùng chung (quota check → gọi → chỉ trừ khi thành công) thay vì lặp 6 lần
+- [ ] Kiểm tra `SubscriptionScreen` có gọi `resetPlanCache()` sau khi nâng gói không; nếu không thì thêm
+- [ ] Test: tắt mạng bấm AI → lượt không giảm; bấm lại cùng từ → lượt không giảm
+
 ### 3.1 Benchmark model (0.5 ngày)
-- [ ] Xác nhận Ollama chạy GPU: `ollama run qwen2.5:3b` rồi `ollama ps` (cột PROCESSOR phải là GPU)
-- [ ] Tạo bộ test `docs/plans/ai-benchmark/prompts.json`: ~20 prompt (4 prompt × 5 tính năng + 5 prompt chat)
-- [ ] Script chạy benchmark, ghi: thời gian tới token đầu, tổng thời gian, độ dài, có đúng format không
-- [ ] Chấm tay chất lượng tiếng Việt (1–5) cho từng tính năng
-- [ ] So sánh thêm: `qwen2.5:3b` vs `gemma2:2b` vs `llama3.2:3b` (cùng bộ test), chọn 1 model
-- [ ] **Tiêu chí chọn:** độ trễ trung bình < 8s với câu trả lời ~300 token; ≥ 80% output đúng format; tiếng Việt chấp nhận được
-- Lưu ý: 4GB VRAM chỉ vừa model 3B (quantized). Model 7B sẽ tràn sang RAM và chậm; **không khuyến nghị**.
+- [x] Xác nhận Ollama chạy GPU (đã xong: 100% GPU)
+- [ ] Tạo `docs/plans/ai-benchmark/prompts.json`: ~20 prompt (4 × 5 tính năng + 5 chat)
+- [ ] Script chạy benchmark, **ghi kết quả ra file UTF-8**: thời gian, độ dài, đúng format hay không
+- [ ] Chấm tay chất lượng tiếng Việt (1–5) từng tính năng
+- [ ] So sánh `qwen2.5:3b` vs `gemma2:2b` vs `llama3.2:3b`, chọn 1 model
+- [ ] **Tiêu chí:** độ trễ TB < 8s cho ~300 token; ≥ 80% đúng format; tiếng Việt chấp nhận được
+- Model 7B không phù hợp 4GB VRAM.
 
 ### 3.2 Proxy `/api/ai` (1 ngày)
 File: `engvoca-web-main/src/app/api/ai/route.js` + `src/lib/firebaseAdmin.js` (nếu chưa có).
-
-- [ ] Khởi tạo `firebase-admin` (dùng biến `FIREBASE_*` trong `.env.local`)
-- [ ] `POST /api/ai` body: `{ messages: [{role, content}], temperature?, maxTokens?, feature }`
-- [ ] Xác thực: header `Authorization: Bearer <Firebase ID token>`; sai/thiếu → 401
-- [ ] Đọc feature flag `ollama_enabled` từ Firestore (đã có trang Feature Flags); tắt → trả `{ok:false, reason:"disabled"}`
-- [ ] Rate limit theo uid (vd 10 req/phút) lưu in-memory; vượt → 429
-- [ ] Gọi Ollama `POST http://localhost:11434/api/chat` với `stream:false`, `options:{num_ctx:2048, temperature}`; timeout **15s** (AbortController)
-- [ ] Validate output cơ bản (không rỗng, độ dài tối thiểu, không lặp vô hạn); không đạt → `{ok:false, reason:"bad_output"}`
-- [ ] Trả `{ ok:true, content, source:"ollama", model, latencyMs }`
-- [ ] Ghi log mỗi request vào Firestore `ai_logs` (uid, feature, source, latencyMs, ok, reason, createdAt) — **không lưu nội dung prompt**
-- [ ] Biến môi trường mới: `OLLAMA_BASE_URL`, `OLLAMA_MODEL`, `AI_PROXY_TIMEOUT_MS`
-- [ ] Thêm `.env.example` các biến trên
+- [ ] Khởi tạo `firebase-admin` từ biến `FIREBASE_*`
+- [ ] `POST /api/ai` body: `{ feature, messages:[{role,content}], temperature?, maxTokens?, cacheKey? }`
+- [ ] Xác thực Firebase ID token (`Authorization: Bearer`); sai/thiếu → 401
+- [ ] Feature flag `ollama_enabled` (Firestore); tắt → `{ok:false, reason:"disabled"}`
+- [ ] Rate limit theo uid (10 req/phút, in-memory); vượt → 429
+- [ ] Hàng đợi tối đa 1–2 request song song tới Ollama (4GB VRAM)
+- [ ] **Cache phía server** theo `(feature, từ, nghĩa)` cho 4 tính năng theo từ (ví dụ, đồng nghĩa, cách dùng; **không cache** chấm câu, truyện, chat); lưu Firestore `ai_cache` hoặc in-memory có TTL
+- [ ] Gọi Ollama `POST /api/chat`: `stream:false`, `keep_alive:"30m"`, `options:{num_ctx:2048, temperature}`; timeout **15s**
+- [ ] Validate output (không rỗng, đủ dài, không lặp, có chứa từ cần dạy khi áp dụng); không đạt → `{ok:false, reason:"bad_output"}`
+- [ ] Trả `{ ok:true, content, source:"ollama"|"cache", model, latencyMs }`
+- [ ] Ghi `ai_logs` (uid, feature, source, latencyMs, ok, reason, createdAt), **không lưu nội dung prompt**
+- [ ] Env mới: `OLLAMA_BASE_URL`, `OLLAMA_MODEL`, `AI_PROXY_TIMEOUT_MS`; cập nhật `.env.example`
 
 ### 3.3 Tích hợp `ai_service.dart` (1 ngày)
-- [ ] Thêm `_callOllama(prompt)` và `_callOllamaChat(messages)` gọi proxy, kèm Firebase ID token (`FirebaseAuth.instance.currentUser.getIdToken()`)
-- [ ] Cấu hình URL proxy trong `Env` (`aiProxyUrl`), có thể đổi khi đổi tunnel
-- [ ] Sửa `_callAI`: **Ollama → Gemini → OpenAI** (giữ cache + retry hiện có)
-- [ ] Sửa `chat()`: Ollama multi-turn → Gemini → OpenAI
-- [ ] Timeout phía app 18s (lớn hơn proxy 15s một chút)
-- [ ] Quy tắc quota: **fallback không tính thêm lượt** — chỉ trừ 1 lượt/yêu cầu người dùng
-- [ ] Lưu `lastAiSource` để UI hiển thị nhãn nhỏ ("Local AI" / "Cloud AI") — tùy chọn
-- [ ] Cache khoá theo prompt (đã có) giữ nguyên
+- [ ] `_callOllama(prompt)` và `_callOllamaChat(messages)` gọi proxy kèm Firebase ID token
+- [ ] `Env.aiProxyUrl`: chọn theo nền tảng (web `localhost`, Android emulator `10.0.2.2`) hoặc đọc từ cấu hình để đổi nhanh khi dùng tunnel
+- [ ] Android debug: bật `android:usesCleartextTraffic="true"` (hoặc network security config chỉ cho `10.0.2.2`)
+- [ ] Sửa `_callAI`: **Ollama → Gemini → OpenAI** (giữ cache + retry)
+- [ ] Sửa `chat()` đi qua chuỗi mới: Ollama multi-turn → Gemini → OpenAI
+- [ ] Timeout app 18s (lớn hơn proxy 15s)
+- [ ] Fallback không tính thêm lượt (đã gom ở 3.0)
+- [ ] `lastAiSource` để UI hiện nhãn "Local AI" / "Cloud AI" (tùy chọn)
 
 ### 3.4 Thống kê AI trên admin (0.5 ngày)
 - [ ] `getAiUsageStats()` trong `adminService.js` đọc `ai_logs` (7 ngày)
-- [ ] Widget dashboard: tỉ lệ Ollama vs fallback, độ trễ trung bình, số lỗi theo `reason`, số request theo tính năng
-- [ ] Feature flag `ollama_enabled` hiển thị rõ trên trang Flags
-- [ ] Firestore rules: `ai_logs` chỉ admin đọc; ghi từ server (admin SDK)
+- [ ] Widget dashboard: tỉ lệ Ollama/cache/fallback, độ trễ TB, lỗi theo `reason`, request theo tính năng
+- [ ] Hiển thị `ollama_enabled` rõ trên trang Flags
+- [ ] Firestore rules: `ai_logs`, `ai_cache` chỉ admin đọc; ghi từ server (admin SDK)
 
-### 3.5 Tối ưu prompt & hoàn thiện (1 ngày)
-- [ ] Rút gọn prompt cho model nhỏ, thêm 1 ví dụ mẫu (few-shot) cho tính năng cần format chặt (ví dụ, in đậm `**từ**`)
-- [ ] Tuỳ chọn: streaming cho chat (`stream:true`, SSE) để giảm cảm giác chờ
-- [ ] Giữ model nóng trong VRAM: `keep_alive: "30m"` để tránh load lại lần đầu
-- [ ] Thông báo lỗi rõ khi cả 3 nguồn đều hỏng
-- [ ] Chạy lại benchmark với prompt mới, ghi kết quả so sánh
+### 3.5 Grounding & tối ưu prompt (1 ngày)
+**Grounding bằng dữ liệu từ vựng (RAG nhẹ, không cần vector DB):**
+- [ ] `explainSynonyms(word, {meaning, pos})` và `explainUsage(word, {meaning, pos})`; cập nhật chỗ gọi ở `flashcard_screen.dart` (~dòng 1958, 1961)
+- [ ] Truyền `pos`, `example` có sẵn vào `generateExamples` làm mẫu few-shot, tránh model bịa nghĩa
+- [ ] `generateStory`: nhận danh sách `{word, meaning}` thay vì chỉ chữ; cập nhật `ai_story_screen.dart` (~dòng 86)
+- [ ] Chat cá nhân hóa (tùy chọn): đưa vài từ `isDifficult` / `wrongCount` cao vào system prompt
 
-### 3.6 Tài liệu & demo (0.5 ngày)
-- [ ] `docs/plans/06-phase3-demo-runbook.md`: các bước bật demo (Ollama, `npm run dev`/build, tunnel, cập nhật `aiProxyUrl`)
-- [ ] Script `scripts/start-demo.ps1`: kiểm tra Ollama, warm-up model, chạy tunnel
-- [ ] Kịch bản demo: tắt Ollama giữa chừng để thấy fallback Gemini hoạt động
+**Tối ưu cho model nhỏ:**
+- [ ] Rút gọn prompt, thêm 1 ví dụ mẫu cho tính năng cần format chặt
+- [ ] **Cắt lịch sử chat** còn ~8 tin gần nhất (`ai_chat_screen.dart` hiện gửi toàn bộ)
+- [ ] Streaming cho chat (`stream:true`, SSE) — tùy chọn
+- [ ] Thông báo lỗi rõ khi cả 3 nguồn hỏng
+- [ ] Chạy lại benchmark, so sánh trước/sau grounding
 
-## 4. Giao diện hợp đồng proxy
+### 3.6 Tài liệu & script demo (0.5 ngày)
+- [ ] `docs/plans/06-phase3-demo-runbook.md`
+- [ ] `scripts/start-demo.ps1`: kiểm tra Ollama, warm-up model qua API, kiểm tra `ollama ps`, in URL cần dùng, (tùy chọn) bật cloudflared
+- [ ] Kịch bản demo: tắt Ollama giữa chừng để thấy fallback Gemini
+
+## 4. Hợp đồng proxy
 
 ```jsonc
 // Request
 POST /api/ai
 Authorization: Bearer <firebase-id-token>
-{ "feature": "examples", "messages": [{"role":"user","content":"..."}], "temperature": 0.7, "maxTokens": 600 }
+{ "feature": "examples", "messages": [{"role":"user","content":"..."}], "temperature": 0.7, "maxTokens": 600, "cacheKey": "examples:apple" }
 
 // Success
 { "ok": true, "content": "...", "source": "ollama", "model": "qwen2.5:3b", "latencyMs": 4210 }
@@ -105,58 +156,67 @@ Authorization: Bearer <firebase-id-token>
 { "ok": false, "reason": "timeout|disabled|bad_output|ollama_down|rate_limited" }
 ```
 
-## 5. Kiểm thử (chạy trong checklist cuối phase)
+## 5. Kiểm thử
 
 | # | Kịch bản | Kết quả mong đợi |
 |---|---|---|
-| 1 | Ollama bật, gọi 6 tính năng | `source=ollama`, đúng format |
-| 2 | Tắt Ollama | Proxy trả `ollama_down`, app dùng Gemini |
-| 3 | Gemini hết quota | App fallback OpenAI |
-| 4 | Không có token / token sai | 401 |
-| 5 | Spam > 10 req/phút | 429, app fallback |
-| 6 | Tắt feature flag `ollama_enabled` | Bỏ qua Ollama ngay, không chờ timeout |
-| 7 | Free hết 5 lượt | Chặn trước khi gọi proxy |
-| 8 | Ollama chậm > 15s | Timeout, fallback, ghi log `timeout` |
-| 9 | Mất mạng điện thoại | Thông báo lỗi mạng rõ ràng |
-| 10 | Dashboard admin | Số liệu `ai_logs` hiển thị đúng |
+| 1 | Ollama bật, 6 tính năng, trên **web** | `source=ollama`, đúng format |
+| 2 | Như trên, trên **Android emulator** | Gọi được `10.0.2.2:3000`, kết quả tương tự |
+| 3 | Tắt Ollama | `ollama_down`, app dùng Gemini |
+| 4 | Gemini hết quota | Fallback OpenAI |
+| 5 | Không token / token sai | 401 |
+| 6 | Spam > 10 req/phút | 429, app fallback |
+| 7 | Tắt flag `ollama_enabled` | Bỏ qua Ollama ngay |
+| 8 | Free hết 5 lượt | Chặn trước khi gọi proxy |
+| 9 | Ollama chậm > 15s | Timeout, fallback, log `timeout` |
+| 10 | **Mất mạng / lỗi AI** | **Lượt AI không bị trừ** |
+| 11 | **Bấm lại cùng từ (cache)** | **Lượt AI không bị trừ**, trả nhanh |
+| 12 | Chat > 20 tin | Chỉ gửi ~8 tin gần nhất, vẫn mạch lạc |
+| 13 | `explainSynonyms` có `meaning` | Không bịa nghĩa sai |
+| 14 | Dashboard admin | Số liệu `ai_logs` đúng |
 
 ## 6. Rủi ro & cách giảm
 
 | Rủi ro | Giảm thiểu |
 |---|---|
-| Model 3B trả tiếng Việt kém / sai format | Few-shot, validate output, fallback Gemini |
-| PC phải bật suốt khi demo | Runbook + script kiểm tra trước giờ demo; luôn có fallback cloud |
-| Tunnel đổi URL mỗi lần chạy (ngrok free) | Dùng Cloudflare Tunnel có tên cố định, hoặc cập nhật `aiProxyUrl` qua Remote Config/Firestore |
-| Lần gọi đầu chậm do load model | `keep_alive` + warm-up trong script demo |
-| 4GB VRAM thiếu khi chạy đồng thời nhiều request | Giới hạn 1–2 request song song trong proxy (hàng đợi) |
+| Model 3B tiếng Việt kém / sai format | Grounding, few-shot, validate, fallback Gemini |
+| PC phải bật khi demo | Runbook + script; luôn có fallback cloud |
+| Emulator không gọi được `localhost` | Dùng `10.0.2.2`; bật cleartext cho debug |
+| Tunnel đổi URL mỗi lần | URL cấu hình được; dùng Cloudflare named tunnel nếu cần cố định |
+| Lần gọi đầu chậm (nạp model ~7s) | `keep_alive` + warm-up |
+| 4GB VRAM, nhiều request song song | Hàng đợi 1–2 request trong proxy |
+| Mất lượt oan do lỗi (hiện tại) | Bước 3.0 |
 
-## 7. Việc bảo mật cần xử lý (liên quan)
-- `Env.dart` đang chứa key Gemini/OpenAI/Unsplash trong source. **Nếu repo đã/sẽ public thì phải thu hồi (rotate) các key này.** Hướng tốt hơn: để Gemini/OpenAI cũng đi qua proxy server-side, app không giữ key.
-- Proxy phải luôn kiểm tra Firebase ID token, không có route nào cho gọi ẩn danh.
-- Không log nội dung prompt của người dùng.
+## 7. Bảo mật
+- `Env.dart` chứa key Gemini/OpenAI/Unsplash trong source. **Nếu repo từng public thì phải thu hồi (rotate).** Hướng tốt hơn: cho Gemini/OpenAI cũng đi qua proxy server-side.
+- Proxy luôn kiểm tra Firebase ID token; không có route ẩn danh.
+- Không log nội dung prompt.
+- Cleartext HTTP chỉ cho bản debug; bản release dùng HTTPS (tunnel/hosting).
 
-## 8. Ngoài phạm vi (làm sau nếu chạy thật)
-- Chạy Ollama trên VPS/GPU cloud (phương án B), autoscaling, giám sát
-- Model chạy on-device (phương án C)
-- Quota kiểm tra phía server thay vì client
-- Fine-tune/tối ưu model riêng cho từ vựng
+## 8. Ngoài phạm vi
+- RAG vector (chỉ cân nhắc nếu sau này có kho tài liệu ngữ pháp/đề thi lớn; dùng `nomic-embed-text` qua Ollama)
+- Ollama trên VPS/GPU cloud, model on-device, fine-tune
+- Quota kiểm tra phía server
+- Sinh hàng loạt ví dụ cho toàn bộ từ vựng (tùy chọn sau khi chọn xong model)
 
 ## 9. Ước lượng & thứ tự
 
 | Bước | Thời gian | Phụ thuộc |
 |---|---|---|
+| 3.0 Sửa lỗi trừ lượt | 0.5 ngày | — |
 | 3.1 Benchmark | 0.5 ngày | — |
-| 3.2 Proxy | 1 ngày | 3.1 (chọn model) |
-| 3.3 Tích hợp app | 1 ngày | 3.2 |
+| 3.2 Proxy | 1 ngày | 3.1 |
+| 3.3 Tích hợp app | 1 ngày | 3.0, 3.2 |
 | 3.4 Admin stats | 0.5 ngày | 3.2 |
-| 3.5 Tối ưu prompt | 1 ngày | 3.3 |
+| 3.5 Grounding & prompt | 1 ngày | 3.3 |
 | 3.6 Runbook/demo | 0.5 ngày | tất cả |
 
-**Tổng ≈ 4.5 ngày làm việc.**
+**Tổng ≈ 5 ngày làm việc.**
 
 ## 10. Tiêu chí hoàn thành
-- [ ] 6 tính năng AI chạy được qua Ollama với độ trễ trung bình < 8s
-- [ ] Fallback tự động hoạt động trong cả 3 tình huống lỗi
-- [ ] Quota theo gói vẫn đúng
+- [ ] 6 tính năng AI chạy qua Ollama trên **web và emulator**, độ trễ TB < 8s
+- [ ] Fallback tự động đúng trong cả 3 tình huống lỗi
+- [ ] Quota theo gói đúng; **không trừ lượt khi lỗi hoặc cache**
+- [ ] Grounding làm giảm lỗi sai nghĩa (so sánh benchmark trước/sau)
 - [ ] Dashboard admin hiển thị thống kê nguồn AI
-- [ ] Có runbook để dựng lại demo từ đầu
+- [ ] Có runbook dựng lại demo từ đầu
