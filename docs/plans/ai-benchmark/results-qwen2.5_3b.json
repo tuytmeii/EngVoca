@@ -1,0 +1,474 @@
+{
+  "summary": {
+    "model": "qwen2.5:3b",
+    "n": 25,
+    "format_ok_pct": 88.0,
+    "avg_seconds": 3.97,
+    "p95_seconds": 6.08,
+    "avg_tokens": 126,
+    "avg_tok_per_s": 68.5,
+    "by_feature": {
+      "examples": {
+        "format_ok": "4/4",
+        "avg_seconds": 3.51
+      },
+      "synonyms": {
+        "format_ok": "3/4",
+        "avg_seconds": 4.86
+      },
+      "usage": {
+        "format_ok": "4/4",
+        "avg_seconds": 5.82
+      },
+      "evaluate": {
+        "format_ok": "4/4",
+        "avg_seconds": 3.03
+      },
+      "story": {
+        "format_ok": "3/4",
+        "avg_seconds": 4.13
+      },
+      "chat": {
+        "format_ok": "4/5",
+        "avg_seconds": 2.74
+      }
+    }
+  },
+  "results": [
+    {
+      "id": "ex1",
+      "feature": "examples",
+      "seconds": 3.04,
+      "tokens": 68,
+      "tok_per_s": 73.7,
+      "chars": 287,
+      "format_ok": true,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "contains_word": true,
+        "has_separator": true,
+        "no_repetition": true
+      },
+      "output": "English — Tiếng Việt\nI must accomplish this task by Friday — Tôi phải hoàn thành công việc này vào thứ五\nI will accomplish this goal in a week — Tôi sẽ hoàn thành mục tiêu này trong một tuần\nI need to accomplish my goals this year — Tôi cần phải hoàn thành mục tiêu của mình trong năm này",
+      "manual_score": null
+    },
+    {
+      "id": "ex2",
+      "feature": "examples",
+      "seconds": 3.68,
+      "tokens": 103,
+      "tok_per_s": 67.3,
+      "chars": 404,
+      "format_ok": true,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "contains_word": true,
+        "has_separator": true,
+        "no_repetition": true
+      },
+      "output": "English — Tiếng Việt\nI reluctantly agreed to the terms of the contract. — Tôi ngần ngại đồng ý với các điều khoản hợp đồng.\nEnglish — Tiếng Việt\nShe reluctantly gave in to her children's request for an extra day off. — Cô ấy ngần ngại chấp nhận đề nghị thêm một ngày nghỉ của các con.\nEnglish — Tiếng Việt\nI reluctantly handed over the documents to the lawyer. — Tôi ngần ngại giao các hồ sơ cho luật sư.",
+      "manual_score": null
+    },
+    {
+      "id": "ex3",
+      "feature": "examples",
+      "seconds": 3.55,
+      "tokens": 96,
+      "tok_per_s": 68.9,
+      "chars": 351,
+      "format_ok": true,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "contains_word": true,
+        "has_separator": true,
+        "no_repetition": true
+      },
+      "output": "English — Tiếng Việt\nI need to create a budget for the holiday trip. — Tôi cần phải tạo một ngân sách cho chuyến đi nghỉ hè.\nEnglish — Tiếng Việt\nThe company has a tight budget this year. — Công ty này có ngân sách khắt khe trong năm nay.\nEnglish — Tiếng Việt\nWe're on a tight budget this month. — Chúng tôi đang có ngân sách khắt khe trong tháng này.",
+      "manual_score": null
+    },
+    {
+      "id": "ex4",
+      "feature": "examples",
+      "seconds": 3.78,
+      "tokens": 112,
+      "tok_per_s": 68.0,
+      "chars": 445,
+      "format_ok": true,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "contains_word": true,
+        "has_separator": true,
+        "no_repetition": true
+      },
+      "output": "English — Tiếng Việt\nA fragile economy can be easily affected by global events. — Kinh tế mong manh có thể bị ảnh hưởng dễ dàng bởi các sự kiện toàn cầu.\nEnglish — Tiếng Việt\nA fragile peace is easily shattered by external conflicts. — Một sự cân bằng hòa bình dễ vỡ bởi xung đột bên ngoài.\nEnglish — Tiếng Việt\nThe fragile ecosystem is threatened by human activities. — Hệ sinh thái mong manh đang bị mối đe dọa bởi các hoạt động của con người.",
+      "manual_score": null
+    },
+    {
+      "id": "syn1",
+      "feature": "synonyms",
+      "seconds": 3.96,
+      "tokens": 126,
+      "tok_per_s": 70.1,
+      "chars": 417,
+      "format_ok": true,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "contains_word": true,
+        "has_vietnamese": true
+      },
+      "output": "- Big (to lớn): To (to) có nghĩa là nhỏ, trái ngược với \"to lớn\" (to big) trong tiếng Anh. \n\n- Gigantic (gigantic): Gigantic có nghĩa là rất to lớn, nhưng nó nhấn mạnh hơn \"big\" trong tiếng Anh, thường dùng để chỉ thứ gì quá khổng lồ, đáng kinh ngạc.\n\n- Colossal (colossal): Colossal cũng có nghĩa là rất to lớn, thường dùng để chỉ những điều quá lớn, đáng kinh ngạc, nhưng có thể ít cường điệu hơn so với \"gigantic\".",
+      "manual_score": null
+    },
+    {
+      "id": "syn2",
+      "feature": "synonyms",
+      "seconds": 4.86,
+      "tokens": 194,
+      "tok_per_s": 71.0,
+      "chars": 687,
+      "format_ok": true,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "contains_word": true,
+        "has_vietnamese": true
+      },
+      "output": "- Joy (Đồng nghĩa): Joy không chỉ đơn thuần là vui vẻ, mà còn có phần sâu lắng và ý nghĩa hơn so với \"happy\". Nó thường gợi lên cảm giác hạnh phúc sâu sắc hơn, có thể là từ một sự kiện hoặc một trạng thái tâm lý sâu sắc.\n\n- Cheerful (Đồng nghĩa): So với \"happy\", Cheerful có một chút hơn sự nụ cười tự nhiên, vui vẻ nhưng không phải lúc nào cũng xuất phát từ một sự kiện cụ thể. Nó thường liên quan đến một tâm trạng vui vẻ lâu dài hơn.\n\n- Elated (Đồng nghĩa): Elated thường gợi lên cảm giác sung sướng, tự hào, và vui sướng đến mức tưởng chừng như không thể nói rõ. Nó mang một phần ý nghĩa hơn, thường liên quan đến những thay đổi lớn trong cuộc sống, không chỉ đơn thuần là sự vui vẻ.",
+      "manual_score": null
+    },
+    {
+      "id": "syn3",
+      "feature": "synonyms",
+      "seconds": 4.55,
+      "tokens": 171,
+      "tok_per_s": 70.8,
+      "chars": 637,
+      "format_ok": false,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "contains_word": false,
+        "has_vietnamese": true
+      },
+      "output": "1. Significant - \"Significant\" nhấn mạnh vào ý nghĩa, giá trị hoặc tầm quan trọng của một sự kiện hoặc việc làm. Nó không chỉ nói rằng điều đó quan trọng mà còn thể hiện rằng điều đó có tầm ảnh hưởng lớn.\n\n2. Vital - \"Vital\" nhấn mạnh vào sự sống còn, cần thiết, không thể thiếu. Nó không chỉ ám chỉ việc một điều gì đó quan trọng, mà còn thể hiện rằng nó là không thể thiếu để duy trì sự sống.\n\n3. Crucial - \"Crucial\" nhấn mạnh vào ý nghĩa quan trọng đến mức không thể thiếu hoặc không thể thay thế. Nó không chỉ nói rằng một điều gì đó quan trọng, mà còn thể hiện rằng nó là không thể thay thế hay không thể thiếu để đạt được mục tiêu.",
+      "manual_score": null
+    },
+    {
+      "id": "syn4",
+      "feature": "synonyms",
+      "seconds": 6.08,
+      "tokens": 279,
+      "tok_per_s": 70.3,
+      "chars": 1030,
+      "format_ok": true,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "contains_word": true,
+        "has_vietnamese": true,
+        "no_repetition": true
+      },
+      "output": "Chắc chắn, dưới đây là 3 từ đồng nghĩa với \"difficult\" cùng với cách phân biệt với \"difficult\" ở điểm khác nhau:\n\n1. Challenging: Đây là từ đồng nghĩa với \"difficult\" nhưng có một điểm khác biệt là nó nhấn mạnh vào sự thử thách và sự thách thức mà người làm việc cần phải đối mặt. \"Challenging\" thường được sử dụng trong ngữ cảnh công việc, học tập hay giải trí, cho biết nhiệm vụ hay hoạt động có ý nghĩa và đòi hỏi sự nỗ lực cao.\n\n2. Complicated: \"Complicated\" là một từ đồng nghĩa với \"difficult\" nhưng nó nhấn mạnh vào sự phức tạp và khó hiểu của một vấn đề hoặc một nhiệm vụ. Điều này không chỉ liên quan đến việc không thể thực hiện một cách đơn giản, mà còn liên quan đến việc hiểu và giải quyết nó một cách rõ ràng.\n\n3. Complex: \"Complex\" cũng đồng nghĩa với \"difficult\" nhưng nhấn mạnh vào sự phức hợp và khó dự đoán của một vấn đề hoặc một nhiệm vụ. Trong khi \"complicated\" chỉ ám chỉ sự phức tạp, \"complex\" thì ám chỉ một sự phức hợp hơn, thường liên quan đến một số lượng lớn các yếu tố cần phải được xem xét và xử lý.",
+      "manual_score": null
+    },
+    {
+      "id": "use1",
+      "feature": "usage",
+      "seconds": 5.52,
+      "tokens": 233,
+      "tok_per_s": 68.9,
+      "chars": 846,
+      "format_ok": true,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "contains_word": true,
+        "has_vietnamese": true,
+        "no_repetition": true
+      },
+      "output": "\"Có vẻ như người ta không có lỗi cố định khi sử dụng cấu trúc ngữ pháp 'look forward to' trong tiếng Anh. Trong tiếng Việt, chúng ta có thể hiểu nó như một cách nói ngắn gọn để thể hiện mong đợi, chờ đợi sự kiện, sự kiện nào đó hoặc một hành động cụ thể.\n\nCấu trúc ngữ pháp của \"look forward to\" trong tiếng Anh là: \"to + gerund\". Ví dụ: \"I look forward to the weekend\" trong tiếng Việt có thể hiểu là \"Tôi chờ đợi cuối tuần\".\n\nLỗi thường gặp khi sử dụng cấu trúc này có thể là bỏ qua từ \"to\", đặc biệt khi ngữ cảnh rõ ràng mà không cần thêm từ \"to\". Ví dụ: \"I look forward the weekend\" sẽ không đúng và cần được sửa thành \"I look forward to the weekend\".\n\n2 Ví dụ tiếng Anh:\n\n1. \"I look forward to meeting you next month.\"\n   - \"Tôi chờ đợi gặp bạn vào tháng sau.\"\n   \n2. \"I look forward to your answer.\"\n   - \"Tôi mong chờ câu trả lời của bạn.\"",
+      "manual_score": null
+    },
+    {
+      "id": "use2",
+      "feature": "usage",
+      "seconds": 7.06,
+      "tokens": 344,
+      "tok_per_s": 70.0,
+      "chars": 1189,
+      "format_ok": true,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "contains_word": true,
+        "has_vietnamese": true,
+        "no_repetition": true
+      },
+      "output": "\"Make\" là một động từ rất linh hoạt trong tiếng Anh, có thể có nhiều nghĩa khác nhau. Khi sử dụng \"make\" trong ngữ cảnh tiếng Việt, chúng ta có thể hiểu nó giống như \"làm\" hoặc \"tạo ra\". \n\n### Cấu trúc ngữ pháp\n- \"Make + noun\": \nVí dụ: \"Make a decision\" (tạo ra quyết định) \n- \"Make + adjective\":\nVí dụ: \"Make yourself comfortable\" (làm cho mình thoải mái)\n- \"Make + infinitive\":\nVí dụ: \"Make to arrive on time\" (tạo ra để đến đúng giờ)\n\n### Lỗi thường gặp\n- \"Make + verb-ing\":\nĐây là cấu trúc không đúng trong tiếng Anh. Ví dụ: \"Make studying more effective\" không chính xác, nên sử dụng \"Make studying more effective\" (tạo ra việc học tập hiệu quả hơn).\n- \"Make + noun + to-infinitive\":\nĐây là cấu trúc không chính xác trong tiếng Anh. Ví dụ: \"Make to arrive home\" không chính xác nên nên sử dụng \"Make to arrive home\" (tạo ra để đến nhà).\n\n### Ví dụ tiếng Anh\n1. \"Make a decision\":\nVí dụ: \"You need to make a decision about which job to take.\" (Bạn cần phải tạo ra quyết định về việc làm nào để chọn.)\n\n2. \"Make yourself comfortable\":\nVí dụ: \"Before the lecture, please make yourself comfortable in your seats.\" (Trước buổi diễn thuyết, xin mời bạn tạo cho mình một chỗ ngồi thoải mái.)",
+      "manual_score": null
+    },
+    {
+      "id": "use3",
+      "feature": "usage",
+      "seconds": 4.6,
+      "tokens": 173,
+      "tok_per_s": 70.6,
+      "chars": 622,
+      "format_ok": true,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "contains_word": true,
+        "has_vietnamese": true,
+        "no_repetition": true
+      },
+      "output": "\"However\" trong tiếng Việt có nghĩa là \"tuy nhiên\". \n\n- Vị trí trong câu: Tuy nhiên có thể xuất hiện ở bất kỳ vị trí nào trong câu mà không làm thay đổi ý nghĩa của nó, nhưng thường được đặt ở giữa hoặc cuối câu để nhấn mạnh hoặc kết thúc một ý.\n- Dấu câu đi kèm: Tuy nhiên không cần đi kèm với dấu câu đặc biệt. \n\nVí dụ tiếng Anh:\n\n1. \"I want to go to the park, however, I have to finish my work first.\" \n   (Tôi muốn đi công viên, tuy nhiên tôi phải hoàn thành công việc trước.)\n\n2. \"She is very outgoing, however, she prefers to stay in her room.\" \n   (Cô ấy rất outgoing, tuy nhiên cô ấy lại thích ở trong phòng mình.)",
+      "manual_score": null
+    },
+    {
+      "id": "use4",
+      "feature": "usage",
+      "seconds": 6.09,
+      "tokens": 277,
+      "tok_per_s": 71.0,
+      "chars": 968,
+      "format_ok": true,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "contains_word": true,
+        "has_vietnamese": true,
+        "no_repetition": true
+      },
+      "output": "\"Depend on\" trong tiếng Anh có nghĩa tương đương với \"phụ thuộc vào\" trong tiếng Việt. Nó mô tả một mối quan hệ giữa hai sự vật, sự việc hoặc người trong đó một sự vật, sự việc hoặc người này cần sự hỗ trợ từ sự vật, sự việc hoặc người khác. \n\nĐể sử dụng \"depend on\" đúng cách, bạn cần kết hợp nó với động từ không xác định \"on\". Ví dụ, \"I depend on him for help\" có nghĩa là \"Tôi phụ thuộc vào anh ấy để có sự giúp đỡ\".\n\nLỗi thường gặp là sử dụng \"depend on\" không đúng cách, thường là sử dụng nó trong các ngữ cảnh không phù hợp. Ví dụ, thay vì \"I depend on him for help\", người ta có thể hiểu sai làm \"I depend on him (to be) for help\", tức là \"Tôi phụ thuộc vào anh ấy để trở thành người giúp đỡ\".\n\nVí dụ tiếng Anh:\n1. \"I depend on my car to get to work every day.\" (Tôi phụ thuộc vào xe của mình để đi làm hàng ngày.)\n2. \"He depends on his sister to take care of his children while he is away.\" (Anh ấy phụ thuộc vào chị mình để chăm sóc con cái khi anh ấy đi出差.)",
+      "manual_score": null
+    },
+    {
+      "id": "ev1",
+      "feature": "evaluate",
+      "seconds": 2.74,
+      "tokens": 41,
+      "tok_per_s": 71.5,
+      "chars": 116,
+      "format_ok": true,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "has_vietnamese": true
+      },
+      "output": "(1) Đúng ngữ pháp\n(2) Từ sử dụng tự nhiên\n(3) Không cần viết lại vì câu đã sử dụng từ \"accomplish\" đúng và tự nhiên.",
+      "manual_score": null
+    },
+    {
+      "id": "ev2",
+      "feature": "evaluate",
+      "seconds": 3.52,
+      "tokens": 94,
+      "tok_per_s": 69.3,
+      "chars": 308,
+      "format_ok": true,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "has_vietnamese": true
+      },
+      "output": "(1) Sai ngữ pháp: Câu gốc \"She is reluctant to going to the party\" không đúng, nó nên được viết là \"She is reluctant to go to the party\". \n(2) Dùng từ có tự nhiên không: Sai, \"reluctant\" là một từ tự nhiên trong ngữ cảnh này.\n(3) Viết lại câu tốt hơn nếu cần: Đáp án đã viết lại đúng ngữ pháp trong phần (1).",
+      "manual_score": null
+    },
+    {
+      "id": "ev3",
+      "feature": "evaluate",
+      "seconds": 2.66,
+      "tokens": 29,
+      "tok_per_s": 58.7,
+      "chars": 72,
+      "format_ok": true,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "has_vietnamese": true
+      },
+      "output": "(1) Đúng ngữ pháp\n(2) Từ có tự nhiên\n(3) Không cần viết lại, câu đã tốt.",
+      "manual_score": null
+    },
+    {
+      "id": "ev4",
+      "feature": "evaluate",
+      "seconds": 3.21,
+      "tokens": 71,
+      "tok_per_s": 70.0,
+      "chars": 225,
+      "format_ok": true,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "has_vietnamese": true
+      },
+      "output": "(1) Sai ngữ pháp: từ \"careful\" phải viết là \"carefully\".\n(2) Dùng từ có tự nhiên không: Sai, \"careful\" đúng là adverb nên viết dưới dạng \"carefully\".\n(3) Viết lại câu tốt hơn: \"The glass is fragile, so I handle it carefully.\"",
+      "manual_score": null
+    },
+    {
+      "id": "st1",
+      "feature": "story",
+      "seconds": 3.93,
+      "tokens": 124,
+      "tok_per_s": 70.9,
+      "chars": 454,
+      "format_ok": false,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "contains_words": true,
+        "bold_words": true,
+        "has_vietnamese": false
+      },
+      "output": "Here is a short story with the requested elements:\n\n**Journey** began when **Alex** set out to find **treasure** hidden behind a dense **forest**. He was **brave**, walking through **thorns** and **bushes**, **discovering** secrets of the **wilderness**. **Journey** took many turns, but **bravery** guided him through. Finally, he found **treasure** and the **journey** came to an end.\n\n**Journey** (journey), **brave** (brave), **discover** (discover).",
+      "manual_score": null
+    },
+    {
+      "id": "st2",
+      "feature": "story",
+      "seconds": 4.33,
+      "tokens": 150,
+      "tok_per_s": 68.9,
+      "chars": 534,
+      "format_ok": true,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "contains_words": true,
+        "bold_words": true,
+        "has_vietnamese": true
+      },
+      "output": "Here **is** a **story** about a **market** where **surprise** happened. \n\nOne day, a young girl needed a **borrow** pen from her friend who was **shopping** at the **market**. She was about to leave when she saw her friend **surprise** handing her a **pen**. The girl was so **surprised** she didn't know what to say. They both smiled and thanked each other. \n\n**Tóm tắt**: Một cô gái trẻ cần mượn bút từ bạn mình đang mua sắm ở chợ. Bạn ấy **surprise** tặng bút cho cô ấy, khiến cô ấy cảm thấy **surprise** và không biết phải nói gì.",
+      "manual_score": null
+    },
+    {
+      "id": "st3",
+      "feature": "story",
+      "seconds": 4.44,
+      "tokens": 157,
+      "tok_per_s": 68.6,
+      "chars": 569,
+      "format_ok": true,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "contains_words": true,
+        "bold_words": true,
+        "has_vietnamese": true,
+        "no_repetition": true
+      },
+      "output": "Here is a short story for you, suitable for A2 level:\n\n**Mr. Smith **was flying to **New York** next day. He **arrived** at the airport **early**. But there was a **delay** in boarding. Mr. Smith waited **patiently** in the terminal. He **read** the news and **ordered** a snack. The **delay** was longer than he expected, but he didn't **get** **frustrated**. Finally, he boarded the plane, feeling **relieved**.\n\n**Tóm tắt**: \n\nMột câu chuyện ngắn đơn giản, mô tả một trường hợp người đàn ông gặp trễ chuyến bay, nhưng anh ấy vẫn giữ tinh thần bình tĩnh và kiên nhẫn.",
+      "manual_score": null
+    },
+    {
+      "id": "st4",
+      "feature": "story",
+      "seconds": 3.84,
+      "tokens": 115,
+      "tok_per_s": 67.4,
+      "chars": 405,
+      "format_ok": true,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "contains_words": true,
+        "bold_words": true,
+        "has_vietnamese": true
+      },
+      "output": "Here **is** a little story for you, **growing** in a **garden** next to **neighbor's** house. Every day, **neighboring** kids and I would **grow** our **gardens**, learning to share and care. We often talked, **growing** closer, under the **garden's** **green** shade. \n\n**Tóm tắt:** Một câu chuyện ngắn về việc trồng cây trong một vườn cạnh nhà hàng xóm, từ đó xây dựng mối quan hệ và hiểu biết lẫn nhau.",
+      "manual_score": null
+    },
+    {
+      "id": "ch1",
+      "feature": "chat",
+      "seconds": 2.62,
+      "tokens": 27,
+      "tok_per_s": 61.0,
+      "chars": 84,
+      "format_ok": true,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "short_enough": true,
+        "has_correction": true
+      },
+      "output": "Sure thing! A pizza and two colas it is. 💡 Correction: \"please\" → \"correct\" (please)",
+      "manual_score": null
+    },
+    {
+      "id": "ch2",
+      "feature": "chat",
+      "seconds": 2.7,
+      "tokens": 34,
+      "tok_per_s": 63.8,
+      "chars": 144,
+      "format_ok": true,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "short_enough": true,
+        "has_correction": true
+      },
+      "output": "It's important to consult with a healthcare professional for a proper evaluation and treatment. 💡 Correction: \"two days\" → \"two days\" (hai ngày)",
+      "manual_score": null
+    },
+    {
+      "id": "ch3",
+      "feature": "chat",
+      "seconds": 2.92,
+      "tokens": 47,
+      "tok_per_s": 63.4,
+      "chars": 189,
+      "format_ok": true,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "short_enough": true,
+        "has_correction": true
+      },
+      "output": "It sounds like you are very good at teamwork and you work hard every day. Could you please confirm if you meant \"every day\" instead of \"every days\"? 💡 Correction: \"every days\" → \"every day\"",
+      "manual_score": null
+    },
+    {
+      "id": "ch4",
+      "feature": "chat",
+      "seconds": 2.61,
+      "tokens": 28,
+      "tok_per_s": 69.2,
+      "chars": 104,
+      "format_ok": true,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "short_enough": true,
+        "has_correction": true
+      },
+      "output": "Yesterday I went to the cinema with my friends and we watched a funny movie. 💡 Correction: \"go\" → \"went\"",
+      "manual_score": null
+    },
+    {
+      "id": "ch5",
+      "feature": "chat",
+      "seconds": 2.86,
+      "tokens": 47,
+      "tok_per_s": 68.7,
+      "chars": 173,
+      "format_ok": false,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "short_enough": true,
+        "encourages_english": false
+      },
+      "output": "Đó là một quyết định tuyệt vời! Bạn có thể bắt đầu bằng việc nghe và nói cùng ứng dụng hay podcast tiếng Anh. Hay bạn cũng có thể tìm một người bạn học tiếng Anh để pratice.",
+      "manual_score": null
+    }
+  ]
+}

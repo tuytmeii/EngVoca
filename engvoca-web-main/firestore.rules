@@ -139,6 +139,21 @@ service cloud.firestore {
       allow create, update, delete: if isAdmin();
     }
 
+    // ==========================================
+    // AI PROXY (Phase 3) - chi server (Admin SDK) ghi
+    // ==========================================
+
+    // ai_logs: khong chua noi dung prompt; admin doc de thong ke
+    match /ai_logs/{logId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    // ai_cache: chi server dung
+    match /ai_cache/{key} {
+      allow read, write: if false;
+    }
+
     // Payments Collection - User reads own, Admin reads all, System creates
     match /payments/{paymentId} {
       // Admin can read all payments; user can read their own

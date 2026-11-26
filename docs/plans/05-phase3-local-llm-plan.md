@@ -84,27 +84,28 @@ Lỗi phát hiện: cả 6 hàm gọi `_recordAiUsage()` **trước** khi gọi 
 
 ### 3.1 Benchmark model (0.5 ngày)
 - [x] Xác nhận Ollama chạy GPU (đã xong: 100% GPU)
-- [ ] Tạo `docs/plans/ai-benchmark/prompts.json`: ~20 prompt (4 × 5 tính năng + 5 chat)
-- [ ] Script chạy benchmark, **ghi kết quả ra file UTF-8**: thời gian, độ dài, đúng format hay không
+- [x] Tạo `docs/plans/ai-benchmark/prompts.json`: ~20 prompt (4 × 5 tính năng + 5 chat)
+- [x] Script chạy benchmark, **ghi kết quả ra file UTF-8**: thời gian, độ dài, đúng format hay không
 - [ ] Chấm tay chất lượng tiếng Việt (1–5) từng tính năng
-- [ ] So sánh `qwen2.5:3b` vs `gemma2:2b` vs `llama3.2:3b`, chọn 1 model
-- [ ] **Tiêu chí:** độ trễ TB < 8s cho ~300 token; ≥ 80% đúng format; tiếng Việt chấp nhận được
+- [x] So sánh `qwen2.5:3b` vs `gemma2:2b` (đã loại `llama3.2:3b`: format OK chỉ 56%, fail toàn bộ chat); kết quả ở `docs/plans/ai-benchmark/report.md`
+- [x] Chọn `qwen2.5:3b` (tiếng Việt ổn định hơn, đúng format, 88% format OK, ~4s/lượt, ~68 tok/s)
+- [x] **Tiêu chí:** độ trễ TB < 8s cho ~300 token; ≥ 80% đúng format; tiếng Việt chấp nhận được
 - Model 7B không phù hợp 4GB VRAM.
 
 ### 3.2 Proxy `/api/ai` (1 ngày)
 File: `engvoca-web-main/src/app/api/ai/route.js` + `src/lib/firebaseAdmin.js` (nếu chưa có).
-- [ ] Khởi tạo `firebase-admin` từ biến `FIREBASE_*`
-- [ ] `POST /api/ai` body: `{ feature, messages:[{role,content}], temperature?, maxTokens?, cacheKey? }`
-- [ ] Xác thực Firebase ID token (`Authorization: Bearer`); sai/thiếu → 401
-- [ ] Feature flag `ollama_enabled` (Firestore); tắt → `{ok:false, reason:"disabled"}`
-- [ ] Rate limit theo uid (10 req/phút, in-memory); vượt → 429
+- [x] Khởi tạo `firebase-admin` từ biến `FIREBASE_*`
+- [x] `POST /api/ai` body: `{ feature, messages:[{role,content}], temperature?, maxTokens?, cacheKey? }`
+- [x] Xác thực Firebase ID token (`Authorization: Bearer`); sai/thiếu → 401
+- [x] Feature flag `ollama_enabled` (Firestore); tắt → `{ok:false, reason:"disabled"}`
+- [x] Rate limit theo uid (10 req/phút, in-memory); vượt → 429
 - [ ] Hàng đợi tối đa 1–2 request song song tới Ollama (4GB VRAM)
-- [ ] **Cache phía server** theo `(feature, từ, nghĩa)` cho 4 tính năng theo từ (ví dụ, đồng nghĩa, cách dùng; **không cache** chấm câu, truyện, chat); lưu Firestore `ai_cache` hoặc in-memory có TTL
-- [ ] Gọi Ollama `POST /api/chat`: `stream:false`, `keep_alive:"30m"`, `options:{num_ctx:2048, temperature}`; timeout **15s**
-- [ ] Validate output (không rỗng, đủ dài, không lặp, có chứa từ cần dạy khi áp dụng); không đạt → `{ok:false, reason:"bad_output"}`
-- [ ] Trả `{ ok:true, content, source:"ollama"|"cache", model, latencyMs }`
-- [ ] Ghi `ai_logs` (uid, feature, source, latencyMs, ok, reason, createdAt), **không lưu nội dung prompt**
-- [ ] Env mới: `OLLAMA_BASE_URL`, `OLLAMA_MODEL`, `AI_PROXY_TIMEOUT_MS`; cập nhật `.env.example`
+- [x] **Cache phía server** theo `(feature, từ, nghĩa)` cho 4 tính năng theo từ (ví dụ, đồng nghĩa, cách dùng; **không cache** chấm câu, truyện, chat); lưu Firestore `ai_cache` hoặc in-memory có TTL
+- [x] Gọi Ollama `POST /api/chat`: `stream:false`, `keep_alive:"30m"`, `options:{num_ctx:2048, temperature}`; timeout **15s**
+- [x] Validate output (không rỗng, đủ dài, không lặp, có chứa từ cần dạy khi áp dụng); không đạt → `{ok:false, reason:"bad_output"}`
+- [x] Trả `{ ok:true, content, source:"ollama"|"cache", model, latencyMs }`
+- [x] Ghi `ai_logs` (uid, feature, source, latencyMs, ok, reason, createdAt), **không lưu nội dung prompt**
+- [x] Env mới: `OLLAMA_BASE_URL`, `OLLAMA_MODEL`, `AI_PROXY_TIMEOUT_MS`; cập nhật `.env.example`
 
 ### 3.3 Tích hợp `ai_service.dart` (1 ngày)
 - [ ] `_callOllama(prompt)` và `_callOllamaChat(messages)` gọi proxy kèm Firebase ID token

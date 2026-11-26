@@ -1,0 +1,478 @@
+{
+  "summary": {
+    "model": "llama3.2:3b",
+    "n": 25,
+    "format_ok_pct": 56.0,
+    "avg_seconds": 4.03,
+    "p95_seconds": 5.63,
+    "avg_tokens": 130,
+    "avg_tok_per_s": 69.4,
+    "by_feature": {
+      "examples": {
+        "format_ok": "2/4",
+        "avg_seconds": 3.73
+      },
+      "synonyms": {
+        "format_ok": "3/4",
+        "avg_seconds": 3.88
+      },
+      "usage": {
+        "format_ok": "4/4",
+        "avg_seconds": 5.87
+      },
+      "evaluate": {
+        "format_ok": "4/4",
+        "avg_seconds": 3.92
+      },
+      "story": {
+        "format_ok": "1/4",
+        "avg_seconds": 4.13
+      },
+      "chat": {
+        "format_ok": "0/5",
+        "avg_seconds": 2.92
+      }
+    }
+  },
+  "results": [
+    {
+      "id": "ex1",
+      "feature": "examples",
+      "seconds": 3.29,
+      "tokens": 73,
+      "tok_per_s": 69.4,
+      "chars": 354,
+      "format_ok": true,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "contains_word": true,
+        "has_separator": true
+      },
+      "output": "- English — Tiếng Việt: She worked hard to accomplish her goal of completing a PhD within five years.\n\n- English — Tiếng Việt: The company aims to accomplish its mission of reducing carbon emissions by 50% in the next decade.\n\n- English — Tiếng Việt: He felt a sense of pride and satisfaction when he finally accomplished his dream of running a marathon.",
+      "manual_score": null
+    },
+    {
+      "id": "ex2",
+      "feature": "examples",
+      "seconds": 4.37,
+      "tokens": 156,
+      "tok_per_s": 71.3,
+      "chars": 645,
+      "format_ok": false,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "contains_word": true,
+        "has_separator": false,
+        "no_repetition": true
+      },
+      "output": "- The student was reluctant to give up his favorite hobby, but ultimately decided to focus on his studies. \n  (Tạm dịch: Sinh viên không muốn bỏ cuộc sở thích yêu thích của mình, nhưng cuối cùng quyết định tập trung vào việc học.)\n\n- She was reluctant to try new foods, but her friend convinced her to join her at the restaurant.\n  (Tạm dịch: Cô không muốn thử các món ăn mới, nhưng bạn bè của cô đã thuyết phục cô tham gia cùng cô tại nhà hàng.)\n\n- After years of hard work, he was reluctant to leave the comfort of his successful career.\n  (Tạm dịch: Sau nhiều năm nỗ lực, anh không muốn rời bỏ sự thoải mái của sự thành công trong sự nghiệp.)",
+      "manual_score": null
+    },
+    {
+      "id": "ex3",
+      "feature": "examples",
+      "seconds": 3.95,
+      "tokens": 124,
+      "tok_per_s": 69.1,
+      "chars": 549,
+      "format_ok": false,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "contains_word": true,
+        "has_separator": false,
+        "no_repetition": true
+      },
+      "output": "- English: She had to cut back on her spending because her budget had run out. \n  Tiếng Việt: Cô phải giảm chi tiêu vì ngân sách của cô đã hết.\n\n- English: The company allocates its budget to the different departments according to their priorities.\n  Tiếng Việt: Các công ty phân bổ ngân sách cho các bộ phận khác nhau dựa trên ưu tiên của chúng.\n\n- English: The family had to make some tough decisions about how to allocate their limited budget.\n  Tiếng Việt: Gia đình phải đưa ra những quyết định khó khăn về việc phân bổ ngân sách hạn chế của họ.",
+      "manual_score": null
+    },
+    {
+      "id": "ex4",
+      "feature": "examples",
+      "seconds": 3.31,
+      "tokens": 76,
+      "tok_per_s": 66.6,
+      "chars": 357,
+      "format_ok": true,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "contains_word": true,
+        "has_separator": true,
+        "no_repetition": true
+      },
+      "output": "English — Tiếng Việt\nThe vase was made of delicate glass, and it was incredibly fragile.\n\nEnglish — Tiếng Việt\nHer emotions were as fragile as a leaf, and one wrong move could cause her to collapse.\n\nEnglish — Tiếng Việt\nThe new employee was very fragile in his first week, making many mistakes that made the team worry about his ability to perform his job.",
+      "manual_score": null
+    },
+    {
+      "id": "syn1",
+      "feature": "synonyms",
+      "seconds": 3.79,
+      "tokens": 109,
+      "tok_per_s": 68.0,
+      "chars": 359,
+      "format_ok": true,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "contains_word": true,
+        "has_vietnamese": true,
+        "no_repetition": true
+      },
+      "output": "Dưới đây là 3 từ đồng nghĩa với \"big\":\n\n1. To: Cùng nghĩa về \"to\" với \"big\", nhưng thường được sử dụng để chỉ kích thước, khả năng, hay diện tích lớn hơn.\n\n2. Khổng lồ: Được sử dụng để chỉ kích thước cực kỳ lớn, vượt quá giới hạn bình thường.\n\n3. Khổng: Cũng có nghĩa là \"to\" với \"big\", nhưng thường được sử dụng để chỉ kích thước lớn về mặt vật chất, vật lý.",
+      "manual_score": null
+    },
+    {
+      "id": "syn2",
+      "feature": "synonyms",
+      "seconds": 4.02,
+      "tokens": 133,
+      "tok_per_s": 71.3,
+      "chars": 421,
+      "format_ok": true,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "contains_word": true,
+        "has_vietnamese": true,
+        "no_repetition": true
+      },
+      "output": "Dưới đây là 3 từ đồng nghĩa với \"happy\":\n\n1. **Joyful**: Cùng mang nghĩa là \"vui\" nhưng thường được sử dụng khi nói đến cảm xúc sâu sắc hơn, như \"cảm giác vui khôn xiết\".\n\n2. **Jubilant**: Có nghĩa là \"vui mừng, phấn khích\" thường khi nói về một sự kiện quan trọng hoặc thành công.\n\n3. **Elated**: Cũng mang nghĩa là \"vui\" nhưng thường được sử dụng khi nói đến cảm xúc \"được tự hào\" hoặc \"khoe ngưỡng\" sau một thành công.",
+      "manual_score": null
+    },
+    {
+      "id": "syn3",
+      "feature": "synonyms",
+      "seconds": 4.06,
+      "tokens": 137,
+      "tok_per_s": 70.8,
+      "chars": 503,
+      "format_ok": false,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "contains_word": false,
+        "has_vietnamese": true,
+        "no_repetition": true
+      },
+      "output": "Dưới đây là 3 từ đồng nghĩa với \"quyết định\", với giải thích ngắn bằng tiếng Việt:\n\nCrucial (nghĩa: quan trọng, quyết định) - chỉ việc làm hay sự kiện quan trọng, quyết định kết quả của một tình huống hoặc dự án.\n\nEssential (nghĩa: cần thiết, quan trọng) - chỉ việc làm, điều kiện hay yếu tố cần thiết để đạt được kết quả hoặc hiệu suất mong muốn.\n\nCritical (nghĩa: nghiêm trọng, quan trọng) - chỉ việc làm hay tình huống nghiêm trọng, cần chú ý và giải quyết ngay lập tức để tránh hậu quả nghiêm trọng.",
+      "manual_score": null
+    },
+    {
+      "id": "syn4",
+      "feature": "synonyms",
+      "seconds": 3.63,
+      "tokens": 100,
+      "tok_per_s": 67.2,
+      "chars": 317,
+      "format_ok": true,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "contains_word": true,
+        "has_vietnamese": true,
+        "no_repetition": true
+      },
+      "output": "Dưới đây là 3 từ đồng nghĩa với \"difficult\":\n\n1. Nhanh chóng khó khăn (nghĩa chỉ việc làm hay đạt được điều gì đó cần nhiều sự cố, cản trở).\n2. Mạnh mẽ khó khăn (nghĩa chỉ có sức mạnh lớn nhưng gặp phải những khó khăn, thách thức).\n3. Kỹ thuật khó (nghĩa chỉ việc làm cần phải có kỹ năng, kinh nghiệm và sự khéo léo).",
+      "manual_score": null
+    },
+    {
+      "id": "use1",
+      "feature": "usage",
+      "seconds": 5.86,
+      "tokens": 260,
+      "tok_per_s": 70.4,
+      "chars": 941,
+      "format_ok": true,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "contains_word": true,
+        "has_vietnamese": true,
+        "no_repetition": true
+      },
+      "output": "\"Look forward to\" là một cụm từ được sử dụng để thể hiện sự mong chờ hoặc hy vọng về một sự kiện hoặc kết quả trong tương lai. Dưới đây là một số thông tin về cách dùng \"look forward to\" bằng tiếng Việt:\n\nCấu trúc ngữ pháp:\n- \"Look\" là động từ chính, thường được dùng trong một cách hỏi hoặc khuyên.\n- \"Forward\" là động từ, có nghĩa là đi trước, tiến về phía trước.\n- \"To\" là tiền tố, dùng để chỉ mục đích hoặc đối tượng.\n\nLỗi thường gặp:\n- Lỗi thường gặp là sử dụng \"to\" thay cho \"at\" hoặc \"to\" không đúng vị trí.\n\nVí dụ tiếng Anh:\n1. I look forward to meeting you next week. (Tôi mong chờ được gặp bạn vào tuần tới.)\n2. I look forward to visiting Japan one day. (Tôi mong chờ được đến Nhật Bản vào một ngày nào đó.)\n\nTrong tiếng Việt, \"mong chờ\" có thể được sử dụng thay cho \"look forward to\", nhưng để thể hiện ý nghĩa chính xác, bạn nên sử dụng cụm từ \"mong chờ\" theo cấu trúc \"Tôi/Chúng ta mong chờ sự việc này xảy ra vào thời điểm đó\".",
+      "manual_score": null
+    },
+    {
+      "id": "use2",
+      "feature": "usage",
+      "seconds": 6.75,
+      "tokens": 327,
+      "tok_per_s": 71.3,
+      "chars": 1115,
+      "format_ok": true,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "contains_word": true,
+        "has_vietnamese": true,
+        "no_repetition": true
+      },
+      "output": "\"Make\" là một từ có nhiều nghĩa khác nhau, nhưng trong tiếng Anh, nó thường được sử dụng với nghĩa \"làm\" hoặc \"tạo ra\". Dưới đây là một số thông tin về cách dùng \"make\" bằng tiếng Việt:\n\n**Cấu trúc ngữ pháp:**\n- \"Make\" thường dùng với động từ (do người hoặc vật thể thực hiện hành động), ví dụ: \"She make breakfast\" (Cô ấy làm sáng ăn sáng).\n- \"Make\" cũng có thể dùng với động từ không cần người thực hiện, ví dụ: \"The weather make it difficult to travel\" (Mưa làm cho đi lại rất khó khăn).\n\n**Lỗi thường gặp:**\n- Đôi khi, người Việt có xu hướng dùng \"làm\" thay cho \"make\", ví dụ: \"Em làm bài tập\" (Thay vì \"Em make bài tập\").\n- Người Việt cũng có thể sử dụng \"tạo\" thay cho \"make\", ví dụ: \"Chúng ta tạo một dự án mới\" (Thay vì \"Chúng ta make một dự án mới\").\n\n**2 ví dụ tiếng Anh:**\n\n1. \"I make coffee every morning.\" (Tôi làm cà phê mỗi sáng).\n2. \"The company make a lot of money last year.\" (Công ty này tạo ra một lượng lớn tiền vào năm ngoái).\n\nTóm lại, \"make\" có thể dùng để chỉ hành động tạo ra hoặc thực hiện một việc gì đó, nhưng cần phải xem xét ngữ cảnh và sử dụng đúng từ khác nhau để tránh sự nhầm lẫn.",
+      "manual_score": null
+    },
+    {
+      "id": "use3",
+      "feature": "usage",
+      "seconds": 5.63,
+      "tokens": 250,
+      "tok_per_s": 71.6,
+      "chars": 910,
+      "format_ok": true,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "contains_word": true,
+        "has_vietnamese": true,
+        "no_repetition": true
+      },
+      "output": "\"However\" (Tuy nhiên) là một từ nối trong tiếng Anh, thường được sử dụng để nối hai ý tưởng trái ngược với nhau. Dưới đây là thông tin chi tiết về cách dùng \"however\" bằng tiếng Việt:\n\n**Vị trí trong câu:** \"However\" thường được sử dụng để nối hai ý tưởng trái ngược trong một câu, thường ở giữa hai ý tưởng.\n\n**Dấu câu đi kèm:** \"However\" thường đi kèm với dấu câu \"but\" (Tuy nhiên) trong tiếng Anh.\n\n**Ví dụ tiếng Anh:**\n\n1. Tôi muốn đi du lịch, nhưng tôi không có tiền.\n   Trong ví dụ trên, \"however\" nối hai ý tưởng trái ngược: \"Tôi muốn đi du lịch\" và \"Tôi không có tiền\".\n\n2. Anh ấy không thích mưa, however anh ấy vẫn đi ra ngoài.\n   Trong ví dụ này, \"however\" nối hai ý tưởng trái ngược: \"Anh ấy không thích mưa\" và \"Anh ấy vẫn đi ra ngoài\".\n\nNhớ rằng, \"Tuy nhiên\" trong tiếng Việt cũng có thể được sử dụng để nối hai ý tưởng trái ngược, nhưng thường được sử dụng trong các câu hỏi hoặc câu khẳng định.",
+      "manual_score": null
+    },
+    {
+      "id": "use4",
+      "feature": "usage",
+      "seconds": 5.23,
+      "tokens": 221,
+      "tok_per_s": 72.7,
+      "chars": 686,
+      "format_ok": true,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "contains_word": true,
+        "has_vietnamese": true,
+        "no_repetition": true
+      },
+      "output": "\"Cần lưu ý rằng \"depend on\" thường được sử dụng để thể hiện mối quan hệ phụ thuộc giữa hai câu hoặc một câu và một điều kiện cụ thể. \n\nCấu trúc ngữ pháp:\n- Câu đầu tiên (mô tả việc phụ thuộc)\n- Câu thứ hai (mô tả điều kiện)\n\nVí dụ 1:\nI'll go to the party only if she's going. -> Tôi sẽ đến bữa tiệc chỉ khi cô ấy cũng đến.\n\nVí dụ 2:\nThis cake depends on the recipe. -> Bánh ngọt này phụ thuộc vào công thức.\n\nLỗi thường gặp:\n- Sử dụng \"depend\" (trong tiếng Anh) thay cho \"depend on\" (còn được gọi là \"use of 'on'\" )\n- Không sử dụng \"depend on\" với \"I\" hoặc \"you\"\n\nLưu ý: \"depend on\" thường được sử dụng ở các ngữ cảnh như: \"công thức\", \"kỹ thuật\", \"quy trình\", \"vấn đề\", \"điều kiện\",...",
+      "manual_score": null
+    },
+    {
+      "id": "ev1",
+      "feature": "evaluate",
+      "seconds": 4.58,
+      "tokens": 166,
+      "tok_per_s": 71.0,
+      "chars": 578,
+      "format_ok": true,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "has_vietnamese": true,
+        "no_repetition": true
+      },
+      "output": "Đáp án:\n\n(1) Sai, vì \"accomplish\" thường dùng để chỉ hoàn thành một việc gì đó, đặc biệt là một việc khó hoặc quan trọng. Trong câu này, học viên nên sử dụng từ \"đã hoàn thành\" hoặc \"kết thúc\" để thể hiện ý nghĩa chính xác hơn.\n\n(2) Dùng từ có tự nhiên, vì từ \"accomplish\" thường được sử dụng trong các ngữ cảnh như trên, thể hiện sự tự hào và thành công trong việc hoàn thành một nhiệm vụ.\n\n(3) Không cần viết lại câu tốt hơn, vì câu đã rõ ràng và dễ hiểu. Tuy nhiên, có thể viết lại câu để làm rõ hơn: \"Tôi đã hoàn thành bài tập nhà học qua ngày trước và cảm thấy rất tự hào\".",
+      "manual_score": null
+    },
+    {
+      "id": "ev2",
+      "feature": "evaluate",
+      "seconds": 4.12,
+      "tokens": 141,
+      "tok_per_s": 72.7,
+      "chars": 471,
+      "format_ok": true,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "has_vietnamese": true,
+        "no_repetition": true
+      },
+      "output": "Chị sẽ chấm câu này như sau:\n\n(1) Sai ngữ pháp: Câu này không đúng vì \"going\" là động từ cần phải chuyển động về tính từ, trong trường hợp này nên sử dụng \"going to\" để thể hiện ý định đi.\n\n(2) Dùng từ có tự nhiên không: Sử dụng từ \"reluctant\" để miêu tả hành động từ chối hoặc không muốn làm điều gì đó có thể không tự nhiên trong cuộc sống hàng ngày.\n\n(3) Viết lại câu tốt hơn: \"Cô ấy không muốn đi đến buổi tiệc.\" hoặc \"Cô ấy đi đến buổi tiệc, nhưng cô ấy không muốn.\"",
+      "manual_score": null
+    },
+    {
+      "id": "ev3",
+      "feature": "evaluate",
+      "seconds": 2.79,
+      "tokens": 40,
+      "tok_per_s": 63.8,
+      "chars": 112,
+      "format_ok": true,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "has_vietnamese": true,
+        "no_repetition": true
+      },
+      "output": "Đáp án:\n\n(1) Đúng ngữ pháp\n(2) Sử dụng từ có tự nhiên\n(3) Không cần viết lại câu tốt hơn vì đã đúng và tự nhiên.",
+      "manual_score": null
+    },
+    {
+      "id": "ev4",
+      "feature": "evaluate",
+      "seconds": 4.17,
+      "tokens": 138,
+      "tok_per_s": 68.4,
+      "chars": 447,
+      "format_ok": true,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "has_vietnamese": true
+      },
+      "output": "1. (1) Sai: \"The glass is fragile so I handle it careful.\" nên \"careful\" không phù hợp, thay vào đó là \"gently\" hoặc \"cẩn thận\".\n2. (2) Dùng từ có tự nhiên không: \"careful\" không quá tự nhiên trong ngữ cảnh này, nên thay thế bằng \"cẩn thận\" hoặc \"nàng tay cẩn thận\" để thể hiện ý nghĩa chính xác hơn.\n3. (3) Viết lại câu tốt hơn: \"The glass is fragile, so I handle it carefully.\" hoặc \"The glass is fragile, nên tôi phải cẩn thận khi chạm vào nó.\"",
+      "manual_score": null
+    },
+    {
+      "id": "st1",
+      "feature": "story",
+      "seconds": 4.23,
+      "tokens": 139,
+      "tok_per_s": 69.7,
+      "chars": 543,
+      "format_ok": true,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "contains_words": true,
+        "bold_words": true,
+        "has_vietnamese": true
+      },
+      "output": "Khi tôi bước lên đường **journey** đến thành phố xa, tôi cảm thấy rất **brave**. Tôi đã từng nghe người khác nói về thành phố này là một nơi tuyệt đẹp, đầy thú vị. Sau khi đi qua nhiều địa điểm nổi tiếng, tôi đã **discover** được những điều tuyệt vời mà tôi chưa từng biết. Tôi cảm thấy tự hào và hài lòng khi đã hoàn thành **journey** của mình. Tôi sẽ luôn nhớ đến những trải nghiệm tuyệt vời trong cuộc **journey** của mình.\n\nTóm tắt: Cuộc hành trình của người chính đã giúp họ khám phá những điều mới mẻ và trải nghiệm những điều tuyệt vời.",
+      "manual_score": null
+    },
+    {
+      "id": "st2",
+      "feature": "story",
+      "seconds": 4.22,
+      "tokens": 142,
+      "tok_per_s": 68.7,
+      "chars": 501,
+      "format_ok": false,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "contains_words": false,
+        "bold_words": true,
+        "has_vietnamese": true
+      },
+      "output": "Hannah đã đi đến **market** để mua sắm cuối tuần của mình. Trong khi đang chợt chốc, cô gặp một người bạn cũ, Alex. Alex đã **mượn** một cuốn sách mà Hannah đã yêu thích. Hannah không nghĩ rằng Alex sẽ làm điều này. Cả hai đã có một cuộc hẹn bất ngờ và Hannah cảm thấy rất vui. Họ đã cùng nhau đi dạo trong một ngày nắng ấm và chia sẻ những câu chuyện mới.\n\nTóm tắt: Hannah đến chợ mua sắm cuối tuần và gặp lại người bạn cũ, Alex. Họ có một cuộc hẹn bất ngờ và cùng nhau đi dạo trong một ngày nắng ấm.",
+      "manual_score": null
+    },
+    {
+      "id": "st3",
+      "feature": "story",
+      "seconds": 3.74,
+      "tokens": 107,
+      "tok_per_s": 67.4,
+      "chars": 366,
+      "format_ok": false,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "contains_words": false,
+        "bold_words": true,
+        "has_vietnamese": true
+      },
+      "output": "Dưới đây là truyện ngắn tiếng Anh khoảng 80 từ:\n\nHannah đến sân **airport** sớm để bắt chuyến bay đến Paris. Cô đã đặt vé và chuẩn bị hành lý. Nhưng khi đến sân, cô phát hiện rằng chuyến bay đã bị trì hoãn. Cô phải chờ đợi 30 phút nữa. Cô cảm thấy kiên nhẫn và bắt đầu đọc sách để làm cho thời gian trôi nhanh hơn.\n\n**Airport** **delay** khiến cô phải kiên nhẫn hơn.",
+      "manual_score": null
+    },
+    {
+      "id": "st4",
+      "feature": "story",
+      "seconds": 4.32,
+      "tokens": 148,
+      "tok_per_s": 68.7,
+      "chars": 483,
+      "format_ok": false,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "contains_words": false,
+        "bold_words": true,
+        "has_vietnamese": true
+      },
+      "output": "**Emma** sống trong một căn nhà nhỏ với **garden** đẹp. Cô thích **trồng** hoa và cây trong **garden**. Một ngày, **neighbor** của cô, **Mr. Johnson**, đến hỏi thăm. Cô mời anh đến xem **garden**. Anh rất thích và đề nghị giúp cô **trồng** thêm cây. Cả hai cùng **trồng** và chăm sóc **garden**. Họ trở thành bạn tốt và cùng nhau vui chơi trong **garden**.\n\nTóm tắt: Câu chuyện kể về mối quan hệ giữa **Emma** và **Mr. Johnson** sau khi họ cùng **trồng** hoa và cây trong **garden**.",
+      "manual_score": null
+    },
+    {
+      "id": "ch1",
+      "feature": "chat",
+      "seconds": 2.84,
+      "tokens": 44,
+      "tok_per_s": 68.9,
+      "chars": 205,
+      "format_ok": false,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "short_enough": true,
+        "has_correction": false
+      },
+      "output": "I'd be happy to take your order. Can I get that for you? Our specialty pizza is made with fresh ingredients and cooked to perfection. Would you like to try our house special sauce or garlic butter instead?",
+      "manual_score": null
+    },
+    {
+      "id": "ch2",
+      "feature": "chat",
+      "seconds": 2.99,
+      "tokens": 58,
+      "tok_per_s": 70.3,
+      "chars": 270,
+      "format_ok": false,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "short_enough": true,
+        "has_correction": false
+      },
+      "output": "I'm concerned to hear that you're experiencing both a headache and dizziness for the past two days. I'd like to examine you further to determine the cause of your symptoms. Can you tell me more about your headache, such as its severity and location, and when it started?",
+      "manual_score": null
+    },
+    {
+      "id": "ch3",
+      "feature": "chat",
+      "seconds": 2.78,
+      "tokens": 42,
+      "tok_per_s": 70.3,
+      "chars": 191,
+      "format_ok": false,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "short_enough": true,
+        "has_correction": false
+      },
+      "output": "That's great to hear! It sounds like you have a strong work ethic and a collaborative mindset. Can you tell me about a specific experience where you had to work with a team to achieve a goal?",
+      "manual_score": null
+    },
+    {
+      "id": "ch4",
+      "feature": "chat",
+      "seconds": 2.73,
+      "tokens": 37,
+      "tok_per_s": 69.5,
+      "chars": 173,
+      "format_ok": false,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "short_enough": true,
+        "has_correction": false
+      },
+      "output": "That sounds like a fun outing! It's great that you and your friends enjoyed a funny movie together. Did you all agree on the movie beforehand or was it a spontaneous choice?",
+      "manual_score": null
+    },
+    {
+      "id": "ch5",
+      "feature": "chat",
+      "seconds": 3.25,
+      "tokens": 72,
+      "tok_per_s": 65.6,
+      "chars": 271,
+      "format_ok": false,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "short_enough": true,
+        "encourages_english": false
+      },
+      "output": "That's a great goal! Bắt đầu luyện nói tiếng Anh có thể hơi khó, nhưng đừng lo lắng. Bạn có thể bắt đầu bằng cách tìm một người nói tiếng Anh để trò chuyện với, như tôi! Chúng ta có thể bắt đầu với những chủ đề đơn giản và dần dần tăng độ khó. Bạn sẵn sàng bắt đầu không?",
+      "manual_score": null
+    }
+  ]
+}

@@ -1,0 +1,483 @@
+{
+  "summary": {
+    "model": "gemma2:2b",
+    "n": 25,
+    "format_ok_pct": 92.0,
+    "avg_seconds": 4.93,
+    "p95_seconds": 6.19,
+    "avg_tokens": 160,
+    "avg_tok_per_s": 75.9,
+    "by_feature": {
+      "examples": {
+        "format_ok": "4/4",
+        "avg_seconds": 7.97
+      },
+      "synonyms": {
+        "format_ok": "2/4",
+        "avg_seconds": 3.48
+      },
+      "usage": {
+        "format_ok": "4/4",
+        "avg_seconds": 5.87
+      },
+      "evaluate": {
+        "format_ok": "4/4",
+        "avg_seconds": 3.96
+      },
+      "story": {
+        "format_ok": "4/4",
+        "avg_seconds": 6.0
+      },
+      "chat": {
+        "format_ok": "5/5",
+        "avg_seconds": 2.83
+      }
+    }
+  },
+  "results": [
+    {
+      "id": "ex1",
+      "feature": "examples",
+      "seconds": 19.75,
+      "tokens": 156,
+      "tok_per_s": 78.7,
+      "chars": 653,
+      "format_ok": true,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "contains_word": true,
+        "has_separator": true,
+        "no_repetition": true
+      },
+      "output": "Here are 3 sentences with \"accomplish\" in them, with their Vietnamese translations:\n\n* **I am working hard to accomplish my goal of running a marathon.**  — Tôi đang cố gắng hết sức để hoàn thành mục tiêu của mình là chạy marathon.\n* **He has accomplished a lot in his career, but he's still searching for the ultimate achievement.** — Anh ấy đã đạt được nhiều thành công trong sự nghiệp của mình, nhưng anh ấy vẫn đang tìm kiếm mục tiêu cuối cùng. \n* **The team was finally able to accomplish their project under tight deadlines.** —  Đội nhóm cuối cùng đã hoàn thành dự án của mình trong thời hạn hạn chế. \n\n\nLet me know if you'd like more examples! \n",
+      "manual_score": null
+    },
+    {
+      "id": "ex2",
+      "feature": "examples",
+      "seconds": 3.97,
+      "tokens": 130,
+      "tok_per_s": 73.7,
+      "chars": 501,
+      "format_ok": true,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "contains_word": true,
+        "has_separator": true,
+        "no_repetition": true
+      },
+      "output": "Here are three examples of sentences with \"reluctant\", including their Vietnamese translations:\n\n* **\"I was reluctant to leave my job.\"** —  Tôi rất ngần ngại khi rời công việc. \n* **\"She was reluctant to share her personal information.\"** — Cô ấy rất ngần ngại chia sẻ thông tin cá nhân của mình.\n* **\"He was a reluctant student, but he eventually grew to love learning.\"** — Anh ấy là một học sinh rất ngần ngại, nhưng cuối cùng anh ấy đã học yêu thích. \n\n\nLet me know if you'd like more examples! \n",
+      "manual_score": null
+    },
+    {
+      "id": "ex3",
+      "feature": "examples",
+      "seconds": 3.99,
+      "tokens": 132,
+      "tok_per_s": 75.2,
+      "chars": 452,
+      "format_ok": true,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "contains_word": true,
+        "has_separator": true,
+        "no_repetition": true
+      },
+      "output": "Here are three sentences with \"budget\" in them:\n\n- **\"My budget for the trip was only $500.\"** —  \"Tôi chỉ có ngân sách cho chuyến đi là 500 USD.\"\n- **\"We need to create a detailed budget for our new home project.\"** —  \"Chúng ta cần tạo một kế hoạch chi tiết cho dự án nhà mới của chúng ta.\"\n- **\"She carefully planned her budget for retirement.\"** —  \"Nó đã cẩn thận lập kế hoạch chi tiêu cho tuổi già.\"  \n\n\nLet me know if you'd like more examples! \n",
+      "manual_score": null
+    },
+    {
+      "id": "ex4",
+      "feature": "examples",
+      "seconds": 4.18,
+      "tokens": 155,
+      "tok_per_s": 78.6,
+      "chars": 590,
+      "format_ok": true,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "contains_word": true,
+        "has_separator": true,
+        "no_repetition": true
+      },
+      "output": "Here are three examples of sentences with the word \"fragile\", along with their Vietnamese translations:\n\n* **\"The vase is fragile, so we should handle it with care.\"** — **Hộp hoa có thể dễ vỡ, nên chúng ta nên xử lý nó cẩn thận.** \n* **\"The baby is very fragile and needs special care.\"** — **Bé rất dễ bị thương, nên cần chăm sóc đặc biệt.**\n* **\"Her reputation is fragile; any negative news could damage her image.\"** — **Tình hình danh tiếng của cô ấy rất dễ bị ảnh hưởng, bất kỳ tin tức tiêu cực nào cũng có thể làm giảm uy tín của cô ấy.** \n\n\nLet me know if you have other requests! \n",
+      "manual_score": null
+    },
+    {
+      "id": "syn1",
+      "feature": "synonyms",
+      "seconds": 3.39,
+      "tokens": 92,
+      "tok_per_s": 78.7,
+      "chars": 283,
+      "format_ok": false,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "contains_word": false,
+        "has_vietnamese": true
+      },
+      "output": "- **Huge:** Toàn bộ, lớn khổng lồ. (Ví dụ: \"The **huge** storm caused widespread damage.\")\n- **Colossal:** Toàn bộ, khổng lồ. (Ví dụ: \"The **colossal** statue was a sight to behold.\")\n- **Massive:** Toàn bộ, khổng lồ. (Ví dụ: \"The **massive** earthquake shook the entire country.\") \n",
+      "manual_score": null
+    },
+    {
+      "id": "syn2",
+      "feature": "synonyms",
+      "seconds": 3.43,
+      "tokens": 98,
+      "tok_per_s": 78.6,
+      "chars": 298,
+      "format_ok": true,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "contains_word": true,
+        "has_vietnamese": true,
+        "no_repetition": true
+      },
+      "output": "Dưới đây là 3 từ đồng nghĩa với \"happy\" (vui, hạnh phúc) với giải thích ngắn bằng tiếng Việt:\n\n1. **Thrilled:**  Người Thrilled có cảm giác rất vui mừng, phấn khích. \n2. **Joyful:**  Người Joyful cảm thấy vui sướng, tràn đầy niềm vui. \n3. **Content:** Người Content cảm thấy hài lòng, êm đềm. \n\n\n \n",
+      "manual_score": null
+    },
+    {
+      "id": "syn3",
+      "feature": "synonyms",
+      "seconds": 3.08,
+      "tokens": 70,
+      "tok_per_s": 80.0,
+      "chars": 209,
+      "format_ok": false,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "contains_word": false,
+        "has_vietnamese": true,
+        "no_repetition": true
+      },
+      "output": "- **Significant:**  \n    -  Có ý nghĩa to lớn, có thể ảnh hưởng đến nhiều người.\n- **Essential:** \n    -  Trực quan, không thể thiếu, cần thiết.\n- **Critical:** \n    -  Hữu ý, có thể ảnh hưởng đến kết quả.\n\n \n",
+      "manual_score": null
+    },
+    {
+      "id": "syn4",
+      "feature": "synonyms",
+      "seconds": 4.02,
+      "tokens": 138,
+      "tok_per_s": 75.2,
+      "chars": 635,
+      "format_ok": true,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "contains_word": true,
+        "has_vietnamese": true,
+        "no_repetition": true
+      },
+      "output": "Here are three synonyms for \"difficult\" and their brief explanations:\n\n* **Khó khăn (Khó khăn)**: This refers to a challenge or obstacle that requires effort and perseverance to overcome. It emphasizes the struggle and potential for setbacks. \n* **Khó khăn (Thách thức)**: This emphasizes the challenge and difficulty in achieving something. It focuses on the act of overcoming the obstacle.\n* **Phức tạp (Complex)**: This focuses on the intricacy or complexity of something, which makes it difficult to understand or deal with. It emphasizes the challenge of understanding and navigating. \n\n\nLet me know if you'd like more examples! \n",
+      "manual_score": null
+    },
+    {
+      "id": "use1",
+      "feature": "usage",
+      "seconds": 5.68,
+      "tokens": 266,
+      "tok_per_s": 76.3,
+      "chars": 883,
+      "format_ok": true,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "contains_word": true,
+        "has_vietnamese": true,
+        "no_repetition": true
+      },
+      "output": "## Giải thích \"look forward to\" \n\n**Cấu trúc:**\n\n* **I/you/he/she/it look forward to** + **the future action** \n\n**Ví dụ:**\n\n* **Tôi mong chờ** cuộc hẹn của chúng ta vào tối nay. (I am looking forward to our dinner tonight.)\n* **Bạn sẽ thấy** tôi rất vui mừng khi được gặp bạn. (I am looking forward to meeting you.)\n\n**Lỗi thường gặp:**\n\n* **Lỗi ngữ pháp:**  Cách sử dụng \"look forward to\" đúng là với chủ ngữ là \"I/you/he/she/it\" và hành động sau. \n* **Lỗi cảm xúc:** \"Look forward to\" thường được sử dụng với ý nghĩa \"thích chờ\" hay \"mong chờ\" một sự kiện cụ thể.  \n\n\n\n**Lưu ý:** \"Look forward to\" thường được sử dụng với các mục đích sau:\n\n* **Lựa chọn dự định:** \"I look forward to visiting Paris next year.\" (Tôi mong chờ đến Paris vào năm sau.)\n* **Chương trình:** \"I look forward to hearing from you soon.\" (Tôi mong chờ nghe từ bạn sớm.) \n\n\nHy vọng giải thích này hữu ích! \n",
+      "manual_score": null
+    },
+    {
+      "id": "use2",
+      "feature": "usage",
+      "seconds": 7.54,
+      "tokens": 415,
+      "tok_per_s": 78.0,
+      "chars": 1323,
+      "format_ok": true,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "contains_word": true,
+        "has_vietnamese": true,
+        "no_repetition": true
+      },
+      "output": "## Giải thích \"make\" (làm, tạo ra) bằng tiếng Việt\n\n\"Make\" là một từ vựng phổ biến trong tiếng Anh, có nghĩa là **làm, tạo ra, chế tạo, đúc kết**. \n\n**Cấu trúc ngữ pháp:**\n\n* **Make + [subject] + [object]**: \n    * Ví dụ: \"I **make** coffee.\" (Tôi **làm** cà phê.)\n    * **Sử dụng \"make\" với các chủ ngữ: người, vật, ý tưởng, công việc, hành động**\n    \n**Lỗi thường gặp:**\n\n* **Lỗi ngữ pháp**: \"Make\" không thể được sử dụng với các danh từ, chỉ số, hoặc tên riêng.\n    * Ví dụ: \"I make a sandwich.\" (Tôi **làm** sandwich.) \n    * **Không nên dùng \"make\" với các danh từ, chỉ số, hoặc tên riêng. Ví dụ: \"The sandwich is delicious.\" (Sandwich rất ngon.) \n* **Lỗi dùng từ**: \"Make\" có thể thay thế bằng các từ ngữ khác như \"create\", \"construct\", \"develop\" tùy ngữ cảnh. \n    * Ví dụ: \"We **create** a new website.\" (Chúng ta **tạo ra** một trang web mới.)\n \n\n\n**Ví dụ tiếng Anh:**\n\n1. **I make a cake for my friend's birthday.** (Tôi **làm** một chiếc bánh sinh nhật cho bạn của tôi.)\n2. **She made a mistake on her essay.** (Cô ấy **làm** một lỗi trong bài luận của cô ấy.)\n\n\n**Lưu ý:**\n\n* \"Make\" có thể được sử dụng trong nhiều ngữ cảnh khác nhau, tùy theo ngữ cảnh. \n* Để sử dụng \"make\" một cách chính xác, bạn cần phải hiểu rõ ngữ cảnh của câu. \n\nMong rằng giải thích này giúp bạn hiểu rõ hơn về \"make\" trong tiếng Anh. \n",
+      "manual_score": null
+    },
+    {
+      "id": "use3",
+      "feature": "usage",
+      "seconds": 5.01,
+      "tokens": 217,
+      "tok_per_s": 78.7,
+      "chars": 704,
+      "format_ok": true,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "contains_word": true,
+        "has_vietnamese": true,
+        "no_repetition": true
+      },
+      "output": "##  \"However\" (Tuy nhiên) - Giải thích tiếng Việt\n\n**Vị trí trong câu:** \"However\" thường được dùng ở giữa câu, nối hai ý khác nhau.\n\n**Dấu câu đi kèm:**  \"However\" thường được đặt sau một câu hoặc cụm từ, sau đó có thể có dấu câu kết thúc.\n\n**Ví dụ:** \n\n1. **\"I wanted to go to the party, however, I was feeling sick.\"** (Tôi muốn đi dự bữa tiệc, tuy nhiên, tôi đang cảm thấy ốm.)\n\n2. **\"He was very shy, however, he was a talented artist.\"** (Anh ta rất tim ếm, tuy nhiên, anh ta là một nghệ sĩ tài năng.)\n\n\n**Giải thích:** \"However\" cho thấy sự khác biệt,  dẫn dắt đến một ý nghĩa mới.\n\n**Lưu ý:**  \"However\" là một từ ngữ có thể thay thế bằng nhiều từ khác, ví dụ như \"though\" hoặc \"even though\". \n\n\n",
+      "manual_score": null
+    },
+    {
+      "id": "use4",
+      "feature": "usage",
+      "seconds": 5.25,
+      "tokens": 235,
+      "tok_per_s": 77.4,
+      "chars": 770,
+      "format_ok": true,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "contains_word": true,
+        "has_vietnamese": true,
+        "no_repetition": true
+      },
+      "output": "## Giải thích \"Depend on\" \n\n**Cấu trúc:**  \n\n\"Depend on\" là một cụm từ để diễn tả sự phụ thuộc, dựa vào một điều kiện hoặc yếu tố khác. \n\n**Ví dụ:** \n\n* **I depend on you for help.** (Tôi phụ thuộc vào bạn cho sự giúp đỡ.)\n* **The team's success depends on the marketing plan.** (Thành công của đội phụ thuộc vào kế hoạch quảng cáo.)\n\n**Lỗi thường gặp:**\n\n* **Lỗi ngữ pháp:**  \"Depend\" có thể được dùng như một động từ, nhưng \"depend\" trong ngữ cảnh này thường được sử dụng như một cụm từ. \n* **Khó đọc:**  \"Depend\" có thể khó đọc cho người học tiếng Anh. \n\n**Cách dùng:** \n\n* \"Depend on\" thường được sử dụng trong ngữ cảnh **trực tiếp** hoặc **về sự phụ thuộc** \n* **Nắm vững ngữ pháp** và **sử dụng chính xác** là cách để sử dụng \"depend on\" một cách hiệu quả. \n\n\n\n\n \n",
+      "manual_score": null
+    },
+    {
+      "id": "ev1",
+      "feature": "evaluate",
+      "seconds": 4.12,
+      "tokens": 142,
+      "tok_per_s": 75.4,
+      "chars": 424,
+      "format_ok": true,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "has_vietnamese": true,
+        "no_repetition": true
+      },
+      "output": "**1. Đúng/Sai ngữ pháp:** Sai. \n   - Câu không đúng ngữ pháp. \"Accomplished\" thường được dùng với động từ, \"have\" là một động từ, cần dùng \"have finished\"\n   \n**2. Dùng từ có tự nhiên không:**  Đúng. \n   - Tên \"accomplish\" có thể được hiểu là \"nhận được mục tiêu\"\n\n**3. Viết lại câu tốt hơn (nếu cần):** \"Tôi đã hoàn thành bài tập hôm qua và rất tự hào về điều đó.\" \n   - Tên \"accomplish\" được thay thế bằng \"hoàn thành\" \n\n\n",
+      "manual_score": null
+    },
+    {
+      "id": "ev2",
+      "feature": "evaluate",
+      "seconds": 3.93,
+      "tokens": 130,
+      "tok_per_s": 76.5,
+      "chars": 443,
+      "format_ok": true,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "has_vietnamese": true,
+        "no_repetition": true
+      },
+      "output": "Here's the breakdown:\n\n1. **(sai)** -  \"reluctant to going\"  doesn't quite fit the grammatical structure.  \n2. **(đúng)** -  The word \"reluctant\" indicates a lack of desire or enthusiasm to *do* something. \n3. **\"She is reluctant to go to the party.\"** (better version)\n\n**Explanation:**\n\nThe sentence is grammatically correct, but it's more natural to use the verb \"to go\" in the infinitive form. \n\n\nLet me know if you'd like more examples! \n",
+      "manual_score": null
+    },
+    {
+      "id": "ev3",
+      "feature": "evaluate",
+      "seconds": 3.85,
+      "tokens": 125,
+      "tok_per_s": 75.2,
+      "chars": 402,
+      "format_ok": true,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "has_vietnamese": true,
+        "no_repetition": true
+      },
+      "output": "**1. Sai ngữ pháp:**  \"Our budget for this project is very tight.\" \n\n**2. Dùng từ có tự nhiên:**  **Có**\n\n**3. Viết lại câu tốt hơn:** \"**Our project budget is extremely limited.**\" \n\n**Giải thích:**\n\n* \"Tight\" thường được sử dụng để chỉ hạn chế, giới hạn.  \n* \"Limited\"  là từ ngữ tốt hơn cho ngữ cảnh \"budget\". \n* Cần thay \"very tight\" bằng \"extremely limited\" để thể hiện sự hạn chế rõ ràng hơn. \n\n\n",
+      "manual_score": null
+    },
+    {
+      "id": "ev4",
+      "feature": "evaluate",
+      "seconds": 3.93,
+      "tokens": 129,
+      "tok_per_s": 77.6,
+      "chars": 405,
+      "format_ok": true,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "has_vietnamese": true,
+        "no_repetition": true
+      },
+      "output": "Here's the breakdown:\n\n**(1) đúng/sai ngữ pháp:**  Sai, câu có sai ngữ pháp,  \"careful\" cần dùng cấu trúc \"carefully\" để phù hợp. \n**(2) dùng từ có tự nhiên không:** Đúng, dùng \"fragile\"  thường dùng để nói về sự nhạy cảm, dễ vỡ, \"careful\" là từ phù hợp.\n**(3) viết lại câu tốt hơn:** \"The glass is fragile, so I handle it carefully.\"\n\nLet me know if you have any other sentences you'd like me to check! \n",
+      "manual_score": null
+    },
+    {
+      "id": "st1",
+      "feature": "story",
+      "seconds": 6.19,
+      "tokens": 304,
+      "tok_per_s": 76.4,
+      "chars": 1331,
+      "format_ok": true,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "contains_words": true,
+        "bold_words": true,
+        "has_vietnamese": true,
+        "no_repetition": true
+      },
+      "output": "**My Journey**\n\nI had always dreamed of travelling the world. I imagined myself exploring exotic lands, learning about different cultures, and broadening my horizons.  But at 20, I was a little **brave** and a little scared.  My parents had always told me to stay close to home.  They wanted me to finish my education and find a steady job. I didn't disagree; their intentions were good. But I felt a deep yearning for something more.\n\nFinally, I decided to take the leap. With a backpack full of dreams and a nervous smile, I embarked on my **journey**.  It was a long and winding road filled with unexpected twists and turns. I spent months exploring bustling cities, immersing myself in new languages, and meeting people from all walks of life.  \n\nI **discovered** hidden gems in remote villages, shared meals with locals, and even learned to ride a motorcycle through the bustling streets of a foreign country. I had faced my fears and challenged myself to be **brave**.\n\nMy journey wasn't always easy.  There were moments of doubt, moments where I questioned my decisions. But the memories, the experiences, the people I met - they were all a testament to my growth. \n\n\n**Tóm tắt:**\n\n*  Bạn có thể thấy được sự tự do và khám phá trong câu chuyện.\n*  Tình yêu và tự do là những điều mà người phụ nữ tìm kiếm trong cuộc đời. \n\n\n",
+      "manual_score": null
+    },
+    {
+      "id": "st2",
+      "feature": "story",
+      "seconds": 6.14,
+      "tokens": 302,
+      "tok_per_s": 76.6,
+      "chars": 1181,
+      "format_ok": true,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "contains_words": true,
+        "bold_words": true,
+        "has_vietnamese": true,
+        "no_repetition": true
+      },
+      "output": "The air was thick with the aroma of sizzling street food as I strolled through the bustling . **market**. The vibrant colors of the stalls, the cheerful chatter of vendors, and the laughter of children playing in the nearby park were all part of the charm of my hometown. \n\nI had a small problem: I needed a new pair of shoes. But they were expensive, and I didn't have the money.  Feeling a bit lost, I decided to **borrow** some money from my grandmother. She often had a few coins to spare, and she always seemed to have a positive attitude.\n\n\"Grandmother, I need your help,\" I said, my voice quiet.  She looked at me with her kind eyes, and I could see a hint of surprise.  \"I want to buy new shoes, but I don't have the money,\" I continued.\n\nHer smile grew even wider, and she winked. \"You know your grandmother's always got your back.  Don't worry, I'll lend you some.\" \n\nI was so grateful.  Her kindness was a wonderful surprise.  I felt a sense of relief wash over me.  Soon enough, I was strolling through the **market**, buying the shoes of my dreams.  \n\n\n**Tóm tắt:**\n\n- Tôi cần một đôi giày mới, nhưng nó rất đắt. \n- Tôi đã xin mẹ giúp đỡ, mẹ của tôi luôn có ý tốt. \n\n\n",
+      "manual_score": null
+    },
+    {
+      "id": "st3",
+      "feature": "story",
+      "seconds": 5.97,
+      "tokens": 290,
+      "tok_per_s": 77.8,
+      "chars": 1202,
+      "format_ok": true,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "contains_words": true,
+        "bold_words": true,
+        "has_vietnamese": true,
+        "no_repetition": true
+      },
+      "output": "Minh was so frustrated. He'd been waiting at **.airport** for over three hours, his plane was delayed. The announcement said there was a mechanical problem, but nobody seemed to know anything more. \n\nHe looked at his watch, it was getting late. He had a big presentation tomorrow and he needed to be well-rested. He wanted to scream, but he knew that would only make things worse. He stood up, stretched, and went to find a place to sit. He needed to find a way to calm himself down.\n\nHe sat near a window and looked out at the bustling airport. People were rushing around, checking in, and boarding their flights. It was so chaotic, yet so organized. He took a deep breath and remembered his grandmother's words: \"Even the busiest storms pass.\" \n\nHe felt a bit better and decided to grab a cup of coffee. The air was still hot and humid from the recent rain. He took a sip and smiled. Maybe this delay wouldn’t be so bad after all. Maybe he'd use this time to reflect and plan his presentation. He was going to be patient and wait for the good news.\n\n**Tóm tắt:**\n\nMinh bị trì hoãn chuyến bay và rất khó chịu. \nAnh ấy đã chờ đợi trong **.airport** hơn ba giờ, và chuyến bay của anh ấy bị trì hoãn. \n\n\n",
+      "manual_score": null
+    },
+    {
+      "id": "st4",
+      "feature": "story",
+      "seconds": 5.72,
+      "tokens": 262,
+      "tok_per_s": 75.9,
+      "chars": 1105,
+      "format_ok": true,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "contains_words": true,
+        "bold_words": true,
+        "has_vietnamese": true,
+        "no_repetition": true
+      },
+      "output": "The **garden** was a small, hidden paradise in my neighbor’s backyard. It was a haven of green, filled with fragrant herbs and blooming flowers. The scent of jasmine and lavender wafted through the air, inviting me to sit and relax.\n\nI loved spending time in my neighbor’s **garden**. Every summer, she would let me help her weed and water the plants. She was a patient teacher, explaining the importance of sunlight and water for the plants to grow.  I would watch as seeds sprouted into strong shoots, then watched them blossom into full-grown plants, a beautiful spectacle. \n\nEvenings were the best time to visit. The air cooled down, and the **garden** bathed in the warm glow of the sunset.  We would sit under the canopy of blooming jasmine and talk about our day. It was a moment of peace and tranquility.\n\nI was grateful for my neighbor's kindness and generosity, and for the **garden** that offered a sense of belonging and happiness. \n\n\n**Tóm tắt:**\n-  Truyện ngắn này kể về một **garden** nhỏ, nơi người đọc có thể thư giãn.\n-  Truyện mang ý nghĩa về sự sẻ chia, lòng tin và sự thanh bình. \n\n\n\n",
+      "manual_score": null
+    },
+    {
+      "id": "ch1",
+      "feature": "chat",
+      "seconds": 2.91,
+      "tokens": 48,
+      "tok_per_s": 67.1,
+      "chars": 154,
+      "format_ok": true,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "short_enough": true,
+        "has_correction": true
+      },
+      "output": "Hi there! Of course, we have some delicious pizzas.  What kind would you like? And for drinks, two colas, perfect. 🍕🥤 💡 Correction: \"cola\" → \"Coca-Cola\" \n",
+      "manual_score": null
+    },
+    {
+      "id": "ch2",
+      "feature": "chat",
+      "seconds": 2.93,
+      "tokens": 55,
+      "tok_per_s": 77.8,
+      "chars": 236,
+      "format_ok": true,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "short_enough": true,
+        "has_correction": true
+      },
+      "output": "I understand you're experiencing a headache and dizziness for two days now.  Could you tell me more about the headache, such as its location, intensity, and any other symptoms you may be experiencing? 💡 Correction: \"wrong\" → \"correct\" \n",
+      "manual_score": null
+    },
+    {
+      "id": "ch3",
+      "feature": "chat",
+      "seconds": 2.8,
+      "tokens": 42,
+      "tok_per_s": 70.0,
+      "chars": 158,
+      "format_ok": true,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "short_enough": true,
+        "has_correction": true
+      },
+      "output": "That's good to hear!  Can you tell me a specific example of a time you successfully collaborated with a team on a project? 💡 Correction: \"wrong\" → \"correct\" \n",
+      "manual_score": null
+    },
+    {
+      "id": "ch4",
+      "feature": "chat",
+      "seconds": 2.63,
+      "tokens": 29,
+      "tok_per_s": 68.2,
+      "chars": 81,
+      "format_ok": true,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "short_enough": true,
+        "has_correction": true
+      },
+      "output": "Sounds fun! 😄  What kind of movie did you watch? 🎬  💡 Correction: \"go\" → \"went\" \n",
+      "manual_score": null
+    },
+    {
+      "id": "ch5",
+      "feature": "chat",
+      "seconds": 2.86,
+      "tokens": 49,
+      "tok_per_s": 72.8,
+      "chars": 197,
+      "format_ok": true,
+      "checks": {
+        "not_empty": true,
+        "min_lines": true,
+        "short_enough": true,
+        "encourages_english": true
+      },
+      "output": "It's great that you want to improve your English!  Do you have any specific areas you want to work on, like grammar, speaking, or listening?  Let's try practicing together and see where you get.  \n",
+      "manual_score": null
+    }
+  ]
+}
