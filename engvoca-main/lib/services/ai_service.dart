@@ -23,14 +23,31 @@ class AiService {
   // ✅ VIP Subscription check
   final SubscriptionService _subscriptionService = SubscriptionService();
   String? _cachedUserPlan;
+  DateTime? _planCachedAt;
+  static const Duration _planCacheTtl = Duration(seconds: 60);
+
+  // Flags set by _callAI/_handleError so _guardedCall knows whether to charge a quota unit
+  bool _lastFromCache = false;
+  bool _lastFailed = false;
+
+  Future<String> _getPlan() async {
+    final now = DateTime.now();
+    if (_cachedUserPlan == null ||
+        _planCachedAt == null ||
+        now.difference(_planCachedAt!) > _planCacheTtl) {
+      _cachedUserPlan = await _subscriptionService.getCurrentPlan();
+      _planCachedAt = now;
+    }
+    return _cachedUserPlan!;
+  }
 
   /// Check AI usage quota based on user's plan
   Future<String?> _checkAiQuota() async {
     try {
-      _cachedUserPlan ??= await _subscriptionService.getCurrentPlan();
-      final remaining = await _subscriptionService.getRemainingAiCalls(_cachedUserPlan!);
+      final plan = await _getPlan();
+      final remaining = await _subscriptionService.getRemainingAiCalls(plan);
       if (remaining <= 0) {
-        final planName = _cachedUserPlan == 'free' ? 'Free' : _cachedUserPlan == 'plus' ? 'Plus' : 'Premium';
+        final planName = plan == 'free' ? 'Free' : plan == 'plus' ? 'Plus' : 'Premium';
         return '🔒 Bạn đã hết lượt AI hôm nay (gói $planName).\n\n'
             'Nâng cấp gói để có thêm lượt:\n'
             '• Plus: 30 lượt/ngày\n'
@@ -47,8 +64,8 @@ class AiService {
   /// Record AI usage after successful call
   Future<void> _recordAiUsage() async {
     try {
-      _cachedUserPlan ??= await _subscriptionService.getCurrentPlan();
-      await _subscriptionService.incrementAiUsage(_cachedUserPlan!);
+      final plan = await _getPlan();
+      await _subscriptionService.incrementAiUsage(plan);
     } catch (e) {
       print('⚠️ AI usage record error: $e');
     }
@@ -57,6 +74,29 @@ class AiService {
   /// Reset cached plan (call when user upgrades/downgrades)
   void resetPlanCache() {
     _cachedUserPlan = null;
+    _planCachedAt = null;
+  }
+
+  /// Run an AI call with rate limit + quota check, charging quota ONLY on a real
+  /// (non-cached, non-error) result.
+  Future<String> _guardedCall(String name, Future<String> Function() body) async {
+    final rateLimitMsg = _checkRateLimit();
+    if (rateLimitMsg != null) return rateLimitMsg;
+    final quotaMsg = await _checkAiQuota();
+    if (quotaMsg != null) return quotaMsg;
+
+    _lastFromCache = false;
+    _lastFailed = false;
+    try {
+      final result = await body();
+      if (!_lastFromCache && !_lastFailed) {
+        _recordRequest();
+        await _recordAiUsage();
+      }
+      return result;
+    } catch (e) {
+      return _handleError(name, e);
+    }
   }
 
   GenerativeModel get model {
@@ -92,6 +132,7 @@ class AiService {
   }
 
   String _handleError(String functionName, dynamic error) {
+    _lastFailed = true;
     final errStr = error.toString();
     print('❌ AI $functionName error: $errStr');
     if (errStr.contains('quota') || errStr.contains('429') || errStr.contains('RESOURCE_EXHAUSTED')) {
@@ -159,6 +200,7 @@ class AiService {
     final cacheKey = prompt.hashCode.toString();
     if (_responseCache.containsKey(cacheKey)) {
       print('📦 Returning cached AI response');
+      _lastFromCache = true;
       return _responseCache[cacheKey]!;
     }
 
@@ -200,13 +242,7 @@ class AiService {
 
   /// Tạo ví dụ ngữ cảnh cho một từ vựng
   Future<String> generateExamples(String word, {String? meaning}) async {
-    final rateLimitMsg = _checkRateLimit();
-    if (rateLimitMsg != null) return rateLimitMsg;
-    final quotaMsg = await _checkAiQuota();
-    if (quotaMsg != null) return quotaMsg;
-    try {
-      _recordRequest();
-      await _recordAiUsage();
+    return _guardedCall('generateExamples', () async {
       final prompt = '''
 Bạn là một giáo viên tiếng Anh chuyên nghiệp. Hãy tạo 3 câu ví dụ thực tế bằng tiếng Anh sử dụng từ "$word"${meaning != null ? ' (nghĩa: $meaning)' : ''}.
 
@@ -226,20 +262,12 @@ Trình bày theo format:
    → [Bản dịch tiếng Việt]
 ''';
       return await _callAI(prompt);
-    } catch (e) {
-      return _handleError('generateExamples', e);
-    }
+    });
   }
 
   /// Phân biệt từ đồng nghĩa
   Future<String> explainSynonyms(String word) async {
-    final rateLimitMsg = _checkRateLimit();
-    if (rateLimitMsg != null) return rateLimitMsg;
-    final quotaMsg = await _checkAiQuota();
-    if (quotaMsg != null) return quotaMsg;
-    try {
-      _recordRequest();
-      await _recordAiUsage();
+    return _guardedCall('explainSynonyms', () async {
       final prompt = '''
 Bạn là một giáo viên tiếng Anh. Hãy giải thích ngắn gọn sự khác biệt giữa từ "$word" với 2-3 từ đồng nghĩa phổ biến nhất của nó.
 
@@ -249,20 +277,12 @@ Yêu cầu:
 - Trình bày gọn gàng, không quá 150 từ.
 ''';
       return await _callAI(prompt);
-    } catch (e) {
-      return _handleError('explainSynonyms', e);
-    }
+    });
   }
 
   /// Giải thích ngữ pháp/cách dùng từ
   Future<String> explainUsage(String word) async {
-    final rateLimitMsg = _checkRateLimit();
-    if (rateLimitMsg != null) return rateLimitMsg;
-    final quotaMsg = await _checkAiQuota();
-    if (quotaMsg != null) return quotaMsg;
-    try {
-      _recordRequest();
-      await _recordAiUsage();
+    return _guardedCall('explainUsage', () async {
       final prompt = '''
 Bạn là một giáo viên tiếng Anh. Hãy giải thích cách sử dụng từ "$word" trong ngữ pháp tiếng Anh.
 
@@ -274,20 +294,12 @@ Yêu cầu:
 - Cho 1-2 ví dụ minh họa.
 ''';
       return await _callAI(prompt);
-    } catch (e) {
-      return _handleError('explainUsage', e);
-    }
+    });
   }
 
   /// Đánh giá câu người dùng đặt với 1 từ vựng
   Future<String> evaluateSentence(String word, String sentence, {String? meaning}) async {
-    final rateLimitMsg = _checkRateLimit();
-    if (rateLimitMsg != null) return rateLimitMsg;
-    final quotaMsg = await _checkAiQuota();
-    if (quotaMsg != null) return quotaMsg;
-    try {
-      _recordRequest();
-      await _recordAiUsage();
+    return _guardedCall('evaluateSentence', () async {
       final prompt = '''
 Bạn là một giáo viên tiếng Anh. Học sinh vừa đặt câu sau sử dụng từ "$word"${meaning != null ? ' (nghĩa: $meaning)' : ''}:
 
@@ -301,20 +313,12 @@ Hãy đánh giá câu này với format sau:
 Hãy phản hồi ngắn gọn, thân thiện.
 ''';
       return await _callAI(prompt);
-    } catch (e) {
-      return _handleError('evaluateSentence', e);
-    }
+    });
   }
 
   /// ✅ NEW: Sáng tác truyện ngắn từ danh sách từ vựng
   Future<String> generateStory(List<String> words) async {
-    final rateLimitMsg = _checkRateLimit();
-    if (rateLimitMsg != null) return rateLimitMsg;
-    final quotaMsg = await _checkAiQuota();
-    if (quotaMsg != null) return quotaMsg;
-    try {
-      _recordRequest();
-      await _recordAiUsage();
+    return _guardedCall('generateStory', () async {
       final wordList = words.map((w) => '"$w"').join(', ');
       final prompt = '''
 Bạn là một nhà văn sáng tạo kiêm giáo viên tiếng Anh. Hãy viết một câu chuyện ngắn thú vị, hài hước bằng tiếng Anh sử dụng TẤT CẢ các từ sau: $wordList.
@@ -339,9 +343,7 @@ Format:
 ...
 ''';
       return await _callAI(prompt);
-    } catch (e) {
-      return _handleError('generateStory', e);
-    }
+    });
   }
 
   // ============================================
@@ -382,15 +384,7 @@ Chat naturally about any topic the user wants. Be fun, engaging, and helpful.'''
     required List<Map<String, String>> messageHistory,
     required String scenario,
   }) async {
-    final rateLimitMsg = _checkRateLimit();
-    if (rateLimitMsg != null) return rateLimitMsg;
-    final quotaMsg = await _checkAiQuota();
-    if (quotaMsg != null) return quotaMsg;
-
-    try {
-      _recordRequest();
-      await _recordAiUsage();
-
+    return _guardedCall('chat', () async {
       final scenarioDesc = scenarioPrompts[scenario] ?? scenarioPrompts['free_chat']!;
 
       final systemPrompt = '''$scenarioDesc
@@ -428,9 +422,7 @@ IMPORTANT RULES:
         if (fallbackResult != null) return fallbackResult;
         rethrow;
       }
-    } catch (e) {
-      return _handleError('chat', e);
-    }
+    });
   }
 
   /// OpenAI multi-turn chat API
