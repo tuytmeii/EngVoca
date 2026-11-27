@@ -331,58 +331,71 @@ class AiService {
   // PUBLIC METHODS
   // ============================================
 
-  /// Tạo ví dụ ngữ cảnh cho một từ vựng
-  Future<String> generateExamples(String word, {String? meaning}) async {
+  /// Tạo ví dụ ngữ cảnh cho một từ vựng (grounded bằng meaning/pos/example có sẵn)
+  Future<String> generateExamples(String word,
+      {String? meaning, String? pos, String? example}) async {
     return _guardedCall('generateExamples', () async {
+      final info = StringBuffer('Từ: "$word"');
+      if (pos != null && pos.isNotEmpty) info.write(' ($pos)');
+      if (meaning != null && meaning.isNotEmpty) info.write(', nghĩa: $meaning');
+      final sample = (example != null && example.trim().isNotEmpty)
+          ? '\nCâu mẫu đã có (đừng lặp lại): ${example.trim()}'
+          : '';
       final prompt = '''
-Bạn là một giáo viên tiếng Anh chuyên nghiệp. Hãy tạo 3 câu ví dụ thực tế bằng tiếng Anh sử dụng từ "$word"${meaning != null ? ' (nghĩa: $meaning)' : ''}.
+Bạn là giáo viên tiếng Anh. ${info.toString()}$sample
 
-Yêu cầu:
-- Mỗi câu phải tự nhiên, dễ hiểu và phù hợp với người học tiếng Anh trình độ trung cấp.
-- Kèm bản dịch tiếng Việt cho mỗi câu.
-- In đậm từ "$word" trong mỗi câu bằng dấu **...**
+Viết 3 câu ví dụ tiếng Anh NGẮN, tự nhiên, dùng đúng nghĩa và từ loại trên. In đậm từ "$word" bằng **...**. Kèm bản dịch tiếng Việt.
 
-Trình bày theo format:
-1. [Câu tiếng Anh]
-   → [Bản dịch tiếng Việt]
-
-2. [Câu tiếng Anh]
-   → [Bản dịch tiếng Việt]
-
-3. [Câu tiếng Anh]
-   → [Bản dịch tiếng Việt]
+Format (làm đúng như mẫu):
+1. She **adopted** a stray dog last week.
+   → Tuần trước cô ấy đã nhận nuôi một chú chó hoang.
+2. ...
+   → ...
+3. ...
+   → ...
 ''';
       return await _callAI(prompt, feature: 'examples', requiredWord: word);
     });
   }
 
-  /// Phân biệt từ đồng nghĩa
-  Future<String> explainSynonyms(String word) async {
+  /// Phân biệt từ đồng nghĩa (grounded bằng meaning/pos)
+  Future<String> explainSynonyms(String word,
+      {String? meaning, String? pos}) async {
     return _guardedCall('explainSynonyms', () async {
+      final ctx = [
+        if (pos != null && pos.isNotEmpty) pos,
+        if (meaning != null && meaning.isNotEmpty) 'nghĩa: $meaning',
+      ].join(', ');
       final prompt = '''
-Bạn là một giáo viên tiếng Anh. Hãy giải thích ngắn gọn sự khác biệt giữa từ "$word" với 2-3 từ đồng nghĩa phổ biến nhất của nó.
+Bạn là giáo viên tiếng Anh. Từ "$word"${ctx.isNotEmpty ? ' ($ctx)' : ''}.
 
-Yêu cầu:
-- Giải thích bằng tiếng Việt, dễ hiểu.
-- Cho 1 ví dụ ngắn cho mỗi từ.
-- Trình bày gọn gàng, không quá 150 từ.
+Nêu 2 từ đồng nghĩa phổ biến nhất và giải thích ngắn bằng tiếng Việt khác nhau thế nào. Mỗi từ kèm 1 câu ví dụ. Tối đa 120 từ.
+
+Format (làm đúng như mẫu):
+- **big** vs **large**: "big" thân mật, "large" trang trọng hơn.
+  • big: He has a big dream.
+  • large: A large number of people came.
 ''';
       return await _callAI(prompt, feature: 'synonyms', requiredWord: word);
     });
   }
 
-  /// Giải thích ngữ pháp/cách dùng từ
-  Future<String> explainUsage(String word) async {
+  /// Giải thích ngữ pháp/cách dùng từ (grounded bằng meaning/pos)
+  Future<String> explainUsage(String word, {String? meaning, String? pos}) async {
     return _guardedCall('explainUsage', () async {
+      final ctx = [
+        if (pos != null && pos.isNotEmpty) pos,
+        if (meaning != null && meaning.isNotEmpty) 'nghĩa: $meaning',
+      ].join(', ');
       final prompt = '''
-Bạn là một giáo viên tiếng Anh. Hãy giải thích cách sử dụng từ "$word" trong ngữ pháp tiếng Anh.
+Bạn là giáo viên tiếng Anh. Từ "$word"${ctx.isNotEmpty ? ' ($ctx)' : ''}.
 
-Yêu cầu:
-- Từ này thường đi với giới từ gì? (nếu có)
-- Các cấu trúc ngữ pháp phổ biến.
-- Những lỗi sai thường gặp khi dùng từ này.
-- Giải thích bằng tiếng Việt, ngắn gọn (tối đa 150 từ).
-- Cho 1-2 ví dụ minh họa.
+Giải thích bằng tiếng Việt, tối đa 120 từ: (1) giới từ/cấu trúc hay đi kèm, (2) lỗi thường gặp, (3) 1-2 ví dụ.
+
+Format (làm đúng như mẫu):
+**Cấu trúc:** depend **on** + noun
+**Lỗi hay gặp:** nói "depend of" là sai.
+**Ví dụ:** It depends on the weather.
 ''';
       return await _callAI(prompt, feature: 'usage', requiredWord: word);
     });
@@ -407,31 +420,28 @@ Hãy phản hồi ngắn gọn, thân thiện.
     });
   }
 
-  /// ✅ NEW: Sáng tác truyện ngắn từ danh sách từ vựng
-  Future<String> generateStory(List<String> words) async {
+  /// Sáng tác truyện ngắn. `meanings` (word -> nghĩa) giúp model dùng đúng nghĩa.
+  Future<String> generateStory(List<String> words,
+      {Map<String, String>? meanings}) async {
     return _guardedCall('generateStory', () async {
-      final wordList = words.map((w) => '"$w"').join(', ');
+      final wordList = words.map((w) {
+        final m = meanings?[w];
+        return (m != null && m.isNotEmpty) ? '"$w" ($m)' : '"$w"';
+      }).join(', ');
       final prompt = '''
-Bạn là một nhà văn sáng tạo kiêm giáo viên tiếng Anh. Hãy viết một câu chuyện ngắn thú vị, hài hước bằng tiếng Anh sử dụng TẤT CẢ các từ sau: $wordList.
+Bạn là nhà văn kiêm giáo viên tiếng Anh. Viết truyện ngắn vui bằng tiếng Anh (khoảng 120-150 từ, ngôn ngữ đơn giản) dùng TẤT CẢ các từ: $wordList. Dùng đúng nghĩa trong ngoặc.
 
-Yêu cầu:
-- Câu chuyện dài khoảng 120-180 từ tiếng Anh.
-- CÂU CHUYỆN PHẢI THÚ VỊ, hài hước hoặc bất ngờ để người đọc dễ nhớ.
-- In đậm các từ vựng bằng dấu **...**
-- Sau câu chuyện, liệt kê từng từ vựng kèm nghĩa tiếng Việt ngắn gọn.
-- Dùng ngôn ngữ đơn giản, phù hợp người học trung cấp.
+In đậm mỗi từ vựng bằng **...**. Sau truyện liệt kê từ kèm nghĩa tiếng Việt.
 
 Format:
-## 📖 [Tiêu đề truyện bằng tiếng Anh]
+## 📖 [Tiêu đề tiếng Anh]
 
-[Nội dung truyện - in đậm các từ vựng]
+[Nội dung truyện]
 
 ---
 
 ### 📝 Từ vựng trong truyện:
-- **word1**: nghĩa tiếng Việt
-- **word2**: nghĩa tiếng Việt
-...
+- **word**: nghĩa tiếng Việt
 ''';
       return await _callAI(prompt, feature: 'story');
     });

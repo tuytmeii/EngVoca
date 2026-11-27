@@ -125,14 +125,14 @@ File: `engvoca-web-main/src/app/api/ai/route.js` + `src/lib/firebaseAdmin.js` (n
 
 ### 3.5 Grounding & tối ưu prompt (1 ngày)
 **Grounding bằng dữ liệu từ vựng (RAG nhẹ, không cần vector DB):**
-- [ ] `explainSynonyms(word, {meaning, pos})` và `explainUsage(word, {meaning, pos})`; cập nhật chỗ gọi ở `flashcard_screen.dart` (~dòng 1958, 1961)
-- [ ] Truyền `pos`, `example` có sẵn vào `generateExamples` làm mẫu few-shot, tránh model bịa nghĩa
-- [ ] `generateStory`: nhận danh sách `{word, meaning}` thay vì chỉ chữ; cập nhật `ai_story_screen.dart` (~dòng 86)
+- [x] `explainSynonyms(word, {meaning, pos})` và `explainUsage(word, {meaning, pos})`; cập nhật chỗ gọi ở `flashcard_screen.dart` (~dòng 1958, 1961)
+- [x] Truyền `pos`, `example` có sẵn vào `generateExamples` làm mẫu few-shot, tránh model bịa nghĩa
+- [x] `generateStory`: nhận danh sách `{word, meaning}` thay vì chỉ chữ; cập nhật `ai_story_screen.dart` (~dòng 86)
 - [ ] Chat cá nhân hóa (tùy chọn): đưa vài từ `isDifficult` / `wrongCount` cao vào system prompt
 
 **Tối ưu cho model nhỏ:**
 - [ ] Rút gọn prompt, thêm 1 ví dụ mẫu cho tính năng cần format chặt
-- [ ] **Cắt lịch sử chat** còn ~8 tin gần nhất (`ai_chat_screen.dart` hiện gửi toàn bộ)
+- [x] **Cắt lịch sử chat** còn ~8 tin gần nhất (`ai_chat_screen.dart` hiện gửi toàn bộ)
 - [ ] Streaming cho chat (`stream:true`, SSE) — tùy chọn
 - [ ] Thông báo lỗi rõ khi cả 3 nguồn hỏng
 - [ ] Chạy lại benchmark, so sánh trước/sau grounding

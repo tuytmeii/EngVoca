@@ -1952,13 +1952,23 @@ class AiBottomSheetState extends State<AiBottomSheet> with TickerProviderStateMi
         response = await widget.aiService.generateExamples(
           widget.word.word,
           meaning: widget.word.meaning,
+          pos: widget.word.pos,
+          example: widget.word.example,
         );
         break;
       case 1:
-        response = await widget.aiService.explainSynonyms(widget.word.word);
+        response = await widget.aiService.explainSynonyms(
+          widget.word.word,
+          meaning: widget.word.meaning,
+          pos: widget.word.pos,
+        );
         break;
       case 2:
-        response = await widget.aiService.explainUsage(widget.word.word);
+        response = await widget.aiService.explainUsage(
+          widget.word.word,
+          meaning: widget.word.meaning,
+          pos: widget.word.pos,
+        );
         break;
       default:
         response = '';

@@ -83,7 +83,8 @@ class _AiStoryScreenState extends State<AiStoryScreen> {
 
     try {
       final wordStrings = words.map((w) => w.word).toList();
-      final result = await _aiService.generateStory(wordStrings);
+      final meanings = {for (final w in words) w.word: w.meaning};
+      final result = await _aiService.generateStory(wordStrings, meanings: meanings);
       if (mounted) {
         setState(() {
           _story = result;
