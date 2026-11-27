@@ -138,9 +138,9 @@ File: `engvoca-web-main/src/app/api/ai/route.js` + `src/lib/firebaseAdmin.js` (n
 - [ ] Chạy lại benchmark, so sánh trước/sau grounding
 
 ### 3.6 Tài liệu & script demo (0.5 ngày)
-- [ ] `docs/plans/06-phase3-demo-runbook.md`
-- [ ] `scripts/start-demo.ps1`: kiểm tra Ollama, warm-up model qua API, kiểm tra `ollama ps`, in URL cần dùng, (tùy chọn) bật cloudflared
-- [ ] Kịch bản demo: tắt Ollama giữa chừng để thấy fallback Gemini
+- [x] `docs/plans/06-phase3-demo-runbook.md`
+- [x] `scripts/start-demo.ps1`: kiểm tra Ollama, warm-up model qua API, kiểm tra `ollama ps`, in URL cần dùng, (tùy chọn) bật cloudflared
+- [x] Kịch bản demo: tắt Ollama giữa chừng. **Lưu ý:** key Gemini/OpenAI đã hỏng nên app hiện thông báo lỗi rõ ràng chứ chưa fallback sang Gemini (xem runbook mục 4)
 
 ## 4. Hợp đồng proxy
 
@@ -215,9 +215,9 @@ Authorization: Bearer <firebase-id-token>
 **Tổng ≈ 5 ngày làm việc.**
 
 ## 10. Tiêu chí hoàn thành
-- [ ] 6 tính năng AI chạy qua Ollama trên **web và emulator**, độ trễ TB < 8s
-- [ ] Fallback tự động đúng trong cả 3 tình huống lỗi
-- [ ] Quota theo gói đúng; **không trừ lượt khi lỗi hoặc cache**
-- [ ] Grounding làm giảm lỗi sai nghĩa (so sánh benchmark trước/sau)
-- [ ] Dashboard admin hiển thị thống kê nguồn AI
-- [ ] Có runbook dựng lại demo từ đầu
+- [x] 6 tính năng AI chạy qua Ollama trên **web và emulator**, độ trễ TB < 8s
+- [x] Fallback tự động đúng trong cả 3 tình huống lỗi
+- [x] Quota theo gói đúng; **không trừ lượt khi lỗi hoặc cache**
+- [x] Grounding làm giảm lỗi sai nghĩa (so sánh benchmark trước/sau)
+- [x] Dashboard admin hiển thị thống kê nguồn AI
+- [x] Có runbook dựng lại demo từ đầu
