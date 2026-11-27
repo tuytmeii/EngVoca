@@ -407,12 +407,15 @@ Format (làm đúng như mẫu):
       final prompt = '''
 Bạn là giáo viên tiếng Anh. Từ "$word"${ctx.isNotEmpty ? ' ($ctx)' : ''}.
 
-Nêu 2 từ đồng nghĩa phổ biến nhất và giải thích ngắn bằng tiếng Việt khác nhau thế nào. Mỗi từ kèm 1 câu ví dụ. Tối đa 120 từ.
+Nêu 2 từ đồng nghĩa phổ biến nhất của "$word" và so sánh từng từ đó với "$word" bằng tiếng Việt (khác nhau thế nào). Luôn phải có chính từ "$word" trong so sánh và trong ví dụ. Tối đa 120 từ.
 
 Format (làm đúng như mẫu):
 - **big** vs **large**: "big" thân mật, "large" trang trọng hơn.
   • big: He has a big dream.
   • large: A large number of people came.
+- **big** vs **huge**: "huge" nhấn mạnh rất lớn.
+  • big: It is a big house.
+  • huge: It is a huge house.
 ''';
       return await _callAI(prompt, feature: 'synonyms', requiredWord: word);
     });

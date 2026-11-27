@@ -1772,3 +1772,76 @@ export async function getTopicLearningStats() {
     .sort((a, b) => b.learners - a.learners || b.words - a.words)
     .slice(0, 8);
 }
+
+// ════════════════════════════════════════════
+//  AI USAGE STATS (Phase 3.4) — doc ai_logs, 7 ngay
+// ════════════════════════════════════════════
+
+/**
+ * Thong ke Local AI tu collection ai_logs.
+ * ai_logs: { uid, feature, source: "ollama"|"cache", ok, reason, latencyMs, createdAt }
+ */
+export async function getAiUsageStats(days = 7) {
+  const since = Timestamp.fromDate(new Date(Date.now() - days * 24 * 60 * 60 * 1000));
+  const snap = await getDocs(
+    query(
+      collection(db, "ai_logs"),
+      where("createdAt", ">=", since),
+      orderBy("createdAt", "desc"),
+      limit(5000)
+    )
+  );
+
+  const total = snap.size;
+  let okCount = 0, cacheCount = 0, ollamaOk = 0, failCount = 0;
+  let latencySum = 0, latencyN = 0;
+  const byReason = {};
+  const byFeature = {};
+  const byDay = {};
+
+  snap.forEach((d) => {
+    const x = d.data();
+    const feature = x.feature || "unknown";
+    byFeature[feature] = (byFeature[feature] || 0) + 1;
+
+    const created = x.createdAt?.toDate ? x.createdAt.toDate() : null;
+    if (created) {
+      const key = created.toISOString().slice(0, 10);
+      byDay[key] = (byDay[key] || 0) + 1;
+    }
+
+    if (x.ok) {
+      okCount++;
+      if (x.source === "cache") cacheCount++;
+      else ollamaOk++;
+    } else {
+      failCount++;
+      const r = x.reason || "unknown";
+      byReason[r] = (byReason[r] || 0) + 1;
+    }
+
+    // Do tre TB chi tinh request that su qua Ollama (khong tinh cache)
+    if (x.ok && x.source !== "cache" && typeof x.latencyMs === "number") {
+      latencySum += x.latencyMs;
+      latencyN++;
+    }
+  });
+
+  const pct = (n) => (total ? Math.round((n / total) * 1000) / 10 : 0);
+  return {
+    days,
+    total,
+    okCount,
+    ollamaOk,
+    cacheCount,
+    failCount,
+    ollamaPct: pct(ollamaOk),
+    cachePct: pct(cacheCount),
+    fallbackPct: pct(failCount), // request ma app phai fallback sang cloud
+    avgLatencyMs: latencyN ? Math.round(latencySum / latencyN) : 0,
+    byReason: Object.entries(byReason).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value),
+    byFeature: Object.entries(byFeature).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value),
+    byDay: Object.entries(byDay).map(([date, value]) => ({ date, value })).sort((a, b) => a.date.localeCompare(b.date)),
+    truncated: total >= 5000,
+  };
+}

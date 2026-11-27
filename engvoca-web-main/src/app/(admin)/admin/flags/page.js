@@ -12,6 +12,8 @@ import {
   ToggleLeft, ToggleRight, Plus, Trash2, Loader2, ShieldAlert, Zap, X,
 } from "lucide-react";
 
+const OLLAMA_KEY = "ollama_enabled";
+
 export default function FeatureFlagsPage() {
   const { user, userRole } = useAuth();
   const canToggle = hasPermission(userRole, "flags.toggle") || userRole === "superadmin";
@@ -123,6 +125,43 @@ export default function FeatureFlagsPage() {
           </button>
         )}
       </motion.div>
+
+      {/* Local AI (Ollama) status banner */}
+      {(() => {
+        const ollama = flags[OLLAMA_KEY];
+        const on = ollama?.enabled === true;
+        const exists = !!ollama;
+        return (
+          <div className={`glass-panel p-5 flex items-center gap-4 border ${
+            on ? "border-emerald-200" : "border-amber-200"
+          }`}>
+            <Zap className={`w-8 h-8 flex-shrink-0 ${on ? "text-emerald-500" : "text-amber-500"}`} />
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-bold text-foreground">
+                Local AI (Ollama):{" "}
+                <span className={on ? "text-emerald-600" : "text-amber-600"}>
+                  {on ? "ĐANG BẬT" : exists ? "ĐANG TẮT" : "CHƯA TẠO FLAG"}
+                </span>
+              </p>
+              <p className="text-xs text-gray-500 mt-0.5">
+                {on
+                  ? "App gọi Ollama trước, lỗi thì mới fallback sang AI đám mây."
+                  : "App bỏ qua Ollama và dùng AI đám mây (Gemini/OpenAI)."}
+              </p>
+              <p className="text-[10px] text-gray-300 mt-1 font-mono">key: {OLLAMA_KEY}</p>
+            </div>
+            {canToggle && exists && (
+              <button
+                onClick={() => handleToggle(OLLAMA_KEY, on)}
+                disabled={toggling === OLLAMA_KEY}
+                className="px-4 py-2 rounded-xl text-sm font-semibold border border-border-color hover:bg-gray-50 transition-colors cursor-pointer disabled:opacity-50"
+              >
+                {toggling === OLLAMA_KEY ? "..." : on ? "Tắt" : "Bật"}
+              </button>
+            )}
+          </div>
+        );
+      })()}
 
       {/* Add Form */}
       {showAddForm && (

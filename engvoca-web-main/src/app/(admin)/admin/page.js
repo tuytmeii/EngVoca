@@ -17,6 +17,7 @@ import StatCard from "@/components/admin/StatCard";
 import AuditLogViewer from "@/components/admin/AuditLogViewer";
 import RecentUsersWidget from "@/components/admin/RecentUsersWidget";
 import TopLearnersWidget from "@/components/admin/TopLearnersWidget";
+import AiUsageWidget from "@/components/admin/AiUsageWidget";
 import { motion } from "framer-motion";
 import {
   Users,
@@ -236,6 +237,9 @@ export default function AdminDashboardPage() {
           <TopLearnersWidget />
         </motion.div>
       </div>
+
+      {/* Local AI usage (Phase 3.4) */}
+      <AiUsageWidget days={7} />
 
       {/* Growth Chart Row */}
       <motion.div

@@ -118,10 +118,10 @@ File: `engvoca-web-main/src/app/api/ai/route.js` + `src/lib/firebaseAdmin.js` (n
 - [x] `lastAiSource` để UI hiện nhãn "Local AI" / "Cloud AI" (tùy chọn)
 
 ### 3.4 Thống kê AI trên admin (0.5 ngày)
-- [ ] `getAiUsageStats()` trong `adminService.js` đọc `ai_logs` (7 ngày)
-- [ ] Widget dashboard: tỉ lệ Ollama/cache/fallback, độ trễ TB, lỗi theo `reason`, request theo tính năng
-- [ ] Hiển thị `ollama_enabled` rõ trên trang Flags
-- [ ] Firestore rules: `ai_logs`, `ai_cache` chỉ admin đọc; ghi từ server (admin SDK)
+- [x] `getAiUsageStats()` trong `adminService.js` đọc `ai_logs` (7 ngày)
+- [x] Widget dashboard: tỉ lệ Ollama/cache/fallback, độ trễ TB, lỗi theo `reason`, request theo tính năng
+- [x] Hiển thị `ollama_enabled` rõ trên trang Flags
+- [x] Firestore rules: `ai_logs`, `ai_cache` chỉ admin đọc; ghi từ server (admin SDK) (đã sửa file rules; **chưa deploy** lên Firebase)
 
 ### 3.5 Grounding & tối ưu prompt (1 ngày)
 **Grounding bằng dữ liệu từ vựng (RAG nhẹ, không cần vector DB):**
