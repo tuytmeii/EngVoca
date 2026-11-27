@@ -108,14 +108,14 @@ File: `engvoca-web-main/src/app/api/ai/route.js` + `src/lib/firebaseAdmin.js` (n
 - [x] Env mới: `OLLAMA_BASE_URL`, `OLLAMA_MODEL`, `AI_PROXY_TIMEOUT_MS`; cập nhật `.env.example`
 
 ### 3.3 Tích hợp `ai_service.dart` (1 ngày)
-- [ ] `_callOllama(prompt)` và `_callOllamaChat(messages)` gọi proxy kèm Firebase ID token
-- [ ] `Env.aiProxyUrl`: chọn theo nền tảng (web `localhost`, Android emulator `10.0.2.2`) hoặc đọc từ cấu hình để đổi nhanh khi dùng tunnel
-- [ ] Android debug: bật `android:usesCleartextTraffic="true"` (hoặc network security config chỉ cho `10.0.2.2`)
-- [ ] Sửa `_callAI`: **Ollama → Gemini → OpenAI** (giữ cache + retry)
-- [ ] Sửa `chat()` đi qua chuỗi mới: Ollama multi-turn → Gemini → OpenAI
-- [ ] Timeout app 18s (lớn hơn proxy 15s)
-- [ ] Fallback không tính thêm lượt (đã gom ở 3.0)
-- [ ] `lastAiSource` để UI hiện nhãn "Local AI" / "Cloud AI" (tùy chọn)
+- [x] `_callOllama(prompt)` và `_callOllamaChat(messages)` gọi proxy kèm Firebase ID token
+- [x] `Env.aiProxyUrl`: chọn theo nền tảng (web `localhost`, Android emulator `10.0.2.2`) hoặc đọc từ cấu hình để đổi nhanh khi dùng tunnel
+- [x] Android debug: bật `android:usesCleartextTraffic="true"` (hoặc network security config chỉ cho `10.0.2.2`)
+- [x] Sửa `_callAI`: **Ollama → Gemini → OpenAI** (giữ cache + retry)
+- [x] Sửa `chat()` đi qua chuỗi mới: Ollama multi-turn → Gemini → OpenAI
+- [x] Timeout app 18s (lớn hơn proxy 15s)
+- [x] Fallback không tính thêm lượt (đã gom ở 3.0)
+- [x] `lastAiSource` để UI hiện nhãn "Local AI" / "Cloud AI" (tùy chọn)
 
 ### 3.4 Thống kê AI trên admin (0.5 ngày)
 - [ ] `getAiUsageStats()` trong `adminService.js` đọc `ai_logs` (7 ngày)

@@ -1,4 +1,4 @@
-﻿// Test tich hop /api/ai voi ID token that (uid test: ai-proxy-test)
+// Test tich hop /api/ai voi ID token that (uid test: ai-proxy-test)
 // Chay: node scripts/test-ai-proxy.mjs [baseUrl]
 import fs from "node:fs";
 import path from "node:path";

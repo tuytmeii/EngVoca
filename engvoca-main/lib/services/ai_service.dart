@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_generative_ai/google_generative_ai.dart';
 import 'package:http/http.dart' as http;
 import '../utils/env.dart';
@@ -10,6 +11,12 @@ class AiService {
   AiService._internal();
 
   GenerativeModel? _model;
+
+  /// Nguon tra loi cua lan goi gan nhat: 'local' (Ollama), 'cache', 'cloud' (Gemini/OpenAI)
+  String lastAiSource = 'cloud';
+
+  static const Duration _proxyTimeout = Duration(seconds: 18);
+  static const int _maxChatHistory = 8;
 
   // ✅ Rate limiting
   DateTime? _lastRequestTime;
@@ -152,6 +159,79 @@ class AiService {
   }
 
   // ============================================
+  // LOCAL AI PROXY (Ollama qua /api/ai)
+  // ============================================
+  /// Goi proxy kem Firebase ID token. Tra ve null neu loi/het han/ollama_down/bad_output
+  /// de caller fallback sang cloud.
+  Future<String?> _callProxy({
+    required String feature,
+    required List<Map<String, String>> messages,
+    String? cacheKey,
+    String? requiredWord,
+    double? temperature,
+    int? maxTokens,
+  }) async {
+    try {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) return null;
+      final token = await user.getIdToken();
+      final response = await http
+          .post(
+            Uri.parse(Env.aiProxyUrl),
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': 'Bearer $token',
+            },
+            body: jsonEncode({
+              'feature': feature,
+              'messages': messages,
+              if (cacheKey != null) 'cacheKey': cacheKey,
+              if (requiredWord != null) 'requiredWord': requiredWord,
+              if (temperature != null) 'temperature': temperature,
+              if (maxTokens != null) 'maxTokens': maxTokens,
+            }),
+          )
+          .timeout(_proxyTimeout);
+
+      final data = jsonDecode(utf8.decode(response.bodyBytes));
+      if (response.statusCode == 200 &&
+          data is Map &&
+          data['ok'] == true &&
+          (data['content'] ?? '').toString().trim().isNotEmpty) {
+        lastAiSource = data['source'] == 'cache' ? 'cache' : 'local';
+        print('✅ Local AI OK (${data['source']}, ${data['latencyMs']}ms)');
+        return data['content'].toString();
+      }
+      print('⚠️ Local AI unavailable: ${data is Map ? data['reason'] : response.statusCode}');
+      return null;
+    } catch (e) {
+      print('⚠️ Local AI error: $e');
+      return null;
+    }
+  }
+
+  Future<String?> _callOllama(String prompt,
+      {String feature = 'examples', String? requiredWord}) {
+    return _callProxy(
+      feature: feature,
+      messages: [
+        {'role': 'user', 'content': prompt},
+      ],
+      cacheKey: prompt.hashCode.toString(),
+      requiredWord: requiredWord,
+    );
+  }
+
+  Future<String?> _callOllamaChat(List<Map<String, String>> messages) {
+    return _callProxy(
+      feature: 'chat',
+      messages: messages,
+      temperature: 0.8,
+      maxTokens: 500,
+    );
+  }
+
+  // ============================================
   // OPENAI API (Fallback)
   // ============================================
   Future<String?> _callOpenAI(String prompt) async {
@@ -195,7 +275,8 @@ class AiService {
   }
 
   /// Gọi Gemini trước, nếu lỗi thì fallback sang OpenAI, có retry
-  Future<String> _callAI(String prompt) async {
+  Future<String> _callAI(String prompt,
+      {String feature = 'examples', String? requiredWord}) async {
     // Check cache trước
     final cacheKey = prompt.hashCode.toString();
     if (_responseCache.containsKey(cacheKey)) {
@@ -204,6 +285,16 @@ class AiService {
       return _responseCache[cacheKey]!;
     }
 
+    // 1) Local AI (Ollama qua proxy)
+    final local = await _callOllama(prompt, feature: feature, requiredWord: requiredWord);
+    if (local != null) {
+      _responseCache[cacheKey] = local;
+      if (lastAiSource == 'cache') _lastFromCache = true;
+      return local;
+    }
+    lastAiSource = 'cloud';
+
+    // 2) Gemini (retry) -> 3) OpenAI
     // Retry với backoff
     for (int attempt = 0; attempt < 2; attempt++) {
       try {
@@ -261,7 +352,7 @@ Trình bày theo format:
 3. [Câu tiếng Anh]
    → [Bản dịch tiếng Việt]
 ''';
-      return await _callAI(prompt);
+      return await _callAI(prompt, feature: 'examples', requiredWord: word);
     });
   }
 
@@ -276,7 +367,7 @@ Yêu cầu:
 - Cho 1 ví dụ ngắn cho mỗi từ.
 - Trình bày gọn gàng, không quá 150 từ.
 ''';
-      return await _callAI(prompt);
+      return await _callAI(prompt, feature: 'synonyms', requiredWord: word);
     });
   }
 
@@ -293,7 +384,7 @@ Yêu cầu:
 - Giải thích bằng tiếng Việt, ngắn gọn (tối đa 150 từ).
 - Cho 1-2 ví dụ minh họa.
 ''';
-      return await _callAI(prompt);
+      return await _callAI(prompt, feature: 'usage', requiredWord: word);
     });
   }
 
@@ -312,7 +403,7 @@ Hãy đánh giá câu này với format sau:
 
 Hãy phản hồi ngắn gọn, thân thiện.
 ''';
-      return await _callAI(prompt);
+      return await _callAI(prompt, feature: 'evaluate');
     });
   }
 
@@ -342,7 +433,7 @@ Format:
 - **word2**: nghĩa tiếng Việt
 ...
 ''';
-      return await _callAI(prompt);
+      return await _callAI(prompt, feature: 'story');
     });
   }
 
@@ -398,17 +489,29 @@ IMPORTANT RULES:
 5. Be encouraging and friendly. Use natural, everyday English.
 6. If the user writes in Vietnamese, gently encourage them to try in English.''';
 
-      // Build messages array for OpenAI API
+      // Chi giu ~8 tin gan nhat de model nho khong bi loang
+      final trimmed = messageHistory.length > _maxChatHistory
+          ? messageHistory.sublist(messageHistory.length - _maxChatHistory)
+          : messageHistory;
+
+      // Build messages array (OpenAI/Ollama format)
       final messages = <Map<String, String>>[
         {'role': 'system', 'content': systemPrompt},
-        ...messageHistory,
+        ...trimmed,
       ];
+
+      // 1) Local AI (Ollama multi-turn)
+      final local = await _callOllamaChat(messages);
+      if (local != null) return local;
+      lastAiSource = 'cloud';
+
+      // 2) Gemini -> 3) OpenAI
 
       // Try Gemini first (using flattened prompt)
       print('🚀 Chat using Gemini...');
       final flatPrompt = StringBuffer();
       flatPrompt.writeln('System instruction: $systemPrompt\n');
-      for (final msg in messageHistory) {
+      for (final msg in trimmed) {
         final role = msg['role'] == 'user' ? 'User' : 'Assistant';
         flatPrompt.writeln('$role: ${msg['content']}');
       }
