@@ -134,7 +134,7 @@ File: `engvoca-web-main/src/app/api/ai/route.js` + `src/lib/firebaseAdmin.js` (n
 - [ ] Rút gọn prompt, thêm 1 ví dụ mẫu cho tính năng cần format chặt
 - [x] **Cắt lịch sử chat** còn ~8 tin gần nhất (`ai_chat_screen.dart` hiện gửi toàn bộ)
 - [ ] Streaming cho chat (`stream:true`, SSE) — tùy chọn
-- [ ] Thông báo lỗi rõ khi cả 3 nguồn hỏng
+- [x] Thông báo lỗi rõ khi cả 3 nguồn hỏng
 - [ ] Chạy lại benchmark, so sánh trước/sau grounding
 
 ### 3.6 Tài liệu & script demo (0.5 ngày)

@@ -1,9 +1,18 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_generative_ai/google_generative_ai.dart';
 import 'package:http/http.dart' as http;
 import '../utils/env.dart';
 import 'subscription_service.dart';
+
+/// Ném ra khi cả Local AI (Ollama), Gemini và OpenAI đều không trả được kết quả.
+class _AllSourcesFailed implements Exception {
+  final String? proxyReason;
+  const _AllSourcesFailed([this.proxyReason]);
+  @override
+  String toString() => 'AllSourcesFailed(proxy: $proxyReason)';
+}
 
 class AiService {
   static final AiService _instance = AiService._internal();
@@ -14,6 +23,9 @@ class AiService {
 
   /// Nguon tra loi cua lan goi gan nhat: 'local' (Ollama), 'cache', 'cloud' (Gemini/OpenAI)
   String lastAiSource = 'cloud';
+
+  /// Ly do proxy that bai o lan goi gan nhat (ollama_down, bad_output, ...)
+  String? _lastProxyReason;
 
   static const Duration _proxyTimeout = Duration(seconds: 18);
   static const int _maxChatHistory = 8;
@@ -142,6 +154,25 @@ class AiService {
     _lastFailed = true;
     final errStr = error.toString();
     print('❌ AI $functionName error: $errStr');
+    if (error is _AllSourcesFailed) {
+      switch (error.proxyReason) {
+        case 'bad_output':
+          return '🤖 AI nội bộ trả kết quả chưa hợp lệ cho từ này.\n'
+              'Hãy bấm thử lại. Các nguồn AI đám mây hiện cũng không khả dụng.';
+        case 'ollama_down':
+          return '🔌 Máy chủ AI nội bộ (Ollama) chưa chạy và các nguồn AI đám mây '
+              'cũng không khả dụng.\nVui lòng bật Ollama rồi thử lại.';
+        case 'rate_limited':
+        case 'http_429':
+          return '⏳ Bạn đang gửi quá nhanh. Vui lòng đợi một chút rồi thử lại.';
+        case 'timeout':
+          return '⌛ AI phản hồi quá lâu và các nguồn dự phòng cũng không khả dụng.\n'
+              'Vui lòng thử lại sau.';
+        default:
+          return '⚠️ Không có nguồn AI nào khả dụng lúc này (nội bộ lẫn đám mây).\n'
+              'Vui lòng thử lại sau.';
+      }
+    }
     if (errStr.contains('quota') || errStr.contains('429') || errStr.contains('RESOURCE_EXHAUSTED')) {
       return '⚠️ API đã hết lượt miễn phí tạm thời.\n\n'
           'Giải pháp:\n'
@@ -172,8 +203,12 @@ class AiService {
     int? maxTokens,
   }) async {
     try {
+      _lastProxyReason = null;
       final user = FirebaseAuth.instance.currentUser;
-      if (user == null) return null;
+      if (user == null) {
+        _lastProxyReason = 'not_signed_in';
+        return null;
+      }
       final token = await user.getIdToken();
       final response = await http
           .post(
@@ -202,9 +237,12 @@ class AiService {
         print('✅ Local AI OK (${data['source']}, ${data['latencyMs']}ms)');
         return data['content'].toString();
       }
-      print('⚠️ Local AI unavailable: ${data is Map ? data['reason'] : response.statusCode}');
+      _lastProxyReason = (data is Map ? data['reason'] : null)?.toString() ??
+          'http_${response.statusCode}';
+      print('⚠️ Local AI unavailable: $_lastProxyReason');
       return null;
     } catch (e) {
+      _lastProxyReason = e is TimeoutException ? 'timeout' : 'network_error';
       print('⚠️ Local AI error: $e');
       return null;
     }
@@ -321,10 +359,10 @@ class AiService {
           _responseCache[cacheKey] = fallbackResult;
           return fallbackResult;
         }
-        rethrow;
+        throw _AllSourcesFailed(_lastProxyReason);
       }
     }
-    throw Exception('AI request failed after all attempts');
+    throw _AllSourcesFailed(_lastProxyReason);
   }
 
   // ============================================
@@ -533,7 +571,7 @@ IMPORTANT RULES:
         print('⚠️ Gemini error in chat: $e, falling back to OpenAI...');
         final fallbackResult = await _callOpenAIChat(messages);
         if (fallbackResult != null) return fallbackResult;
-        rethrow;
+        throw _AllSourcesFailed(_lastProxyReason);
       }
     });
   }
