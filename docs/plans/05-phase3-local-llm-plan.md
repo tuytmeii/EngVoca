@@ -215,9 +215,9 @@ Authorization: Bearer <firebase-id-token>
 **Tổng ≈ 5 ngày làm việc.**
 
 ## 10. Tiêu chí hoàn thành
-- [x] 6 tính năng AI chạy qua Ollama trên **web và emulator**, độ trễ TB < 8s
-- [x] Fallback tự động đúng trong cả 3 tình huống lỗi
-- [x] Quota theo gói đúng; **không trừ lượt khi lỗi hoặc cache**
-- [x] Grounding làm giảm lỗi sai nghĩa (so sánh benchmark trước/sau)
-- [x] Dashboard admin hiển thị thống kê nguồn AI
+- [ ] 6 tính năng AI chạy qua Ollama trên **web và emulator**, độ trễ TB < 8s
+- [ ] Fallback tự động đúng trong cả 3 tình huống lỗi
+- [ ] Quota theo gói đúng; **không trừ lượt khi lỗi hoặc cache**
+- [ ] Grounding làm giảm lỗi sai nghĩa (so sánh benchmark trước/sau)
+- [ ] Dashboard admin hiển thị thống kê nguồn AI
 - [x] Có runbook dựng lại demo từ đầu
