@@ -18,6 +18,9 @@ import '../db/database_helper.dart';
 import '../services/level_service.dart';
 import 'dart:io';
 import 'subscription_screen.dart';
+import '../services/subscription_service.dart';
+import '../widgets/plan_badge.dart';
+import '../widgets/vip_avatar.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -31,6 +34,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final _syncService = SyncService();
   final _settingsService = SettingsService.instance;
   final _dbHelper = DatabaseHelper.instance;
+  final _subscriptionService = SubscriptionService();
   bool _isSyncing = false;
   DateTime? _lastSyncTime;
   String? _avatarUrl;
@@ -52,6 +56,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     super.initState();
     _loadLastSyncTime();
     _loadUserAvatar();
+    _subscriptionService.getCurrentPlan().then((_) {
+      if (mounted) setState(() {});
+    });
     _loadAutoSyncSettings();
     _loadUserStats();
     _notificationsEnabled = _settingsService.getNotificationsEnabled();
@@ -79,12 +86,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (user != null) {
       final localUser = await _dbHelper.getLocalUser(user.uid);
       final accuracy = await _dbHelper.getGlobalMemoryAccuracy();
-      
+
       if (localUser != null && mounted) {
         setState(() {
-          _streak = (localUser['streak_days'] ?? localUser['currentStreak'] ?? 0) as int;
-          _totalXp = (localUser['total_points'] ?? localUser['totalXp'] ?? 0) as int;
-          _learnedWords = (localUser['words_learned'] ?? localUser['learnedWords'] ?? 0) as int;
+          _streak = (localUser['streak_days'] ??
+              localUser['currentStreak'] ??
+              0) as int;
+          _totalXp =
+              (localUser['total_points'] ?? localUser['totalXp'] ?? 0) as int;
+          _learnedWords = (localUser['words_learned'] ??
+              localUser['learnedWords'] ??
+              0) as int;
           _memoryAccuracy = accuracy;
         });
       }
@@ -113,7 +125,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (user == null) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Vui lòng đăng nhập để đồng bộ'), backgroundColor: AppConstants.errorColor),
+          const SnackBar(
+              content: Text('Vui lòng đăng nhập để đồng bộ'),
+              backgroundColor: AppConstants.errorColor),
         );
       }
       return;
@@ -124,7 +138,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       await _loadLastSyncTime();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Đồng bộ thành công!'), backgroundColor: AppConstants.secondaryColor),
+          const SnackBar(
+              content: Text('Đồng bộ thành công!'),
+              backgroundColor: AppConstants.secondaryColor),
         );
       }
     } catch (e) {
@@ -134,7 +150,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
           errorMessage = 'Lỗi quyền truy cập Firestore.';
         }
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(errorMessage), backgroundColor: AppConstants.errorColor, duration: const Duration(seconds: 5)),
+          SnackBar(
+              content: Text(errorMessage),
+              backgroundColor: AppConstants.errorColor,
+              duration: const Duration(seconds: 5)),
         );
       }
     } finally {
@@ -166,10 +185,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
         title: const Text('Xác nhận đăng xuất'),
         content: const Text('Bạn có chắc muốn đăng xuất?'),
         actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Hủy')),
+          TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('Hủy')),
           TextButton(
             onPressed: () => Navigator.of(context).pop(true),
-            style: TextButton.styleFrom(foregroundColor: AppConstants.errorColor),
+            style:
+                TextButton.styleFrom(foregroundColor: AppConstants.errorColor),
             child: const Text('Đăng xuất'),
           ),
         ],
@@ -192,14 +214,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return DateFormat('dd/MM/yyyy HH:mm').format(dateTime);
   }
 
-
-
   String _getThemeLabel() {
     final mode = _settingsService.getThemeMode();
     switch (mode) {
-      case 'light': return 'Sáng';
-      case 'dark': return 'Tối';
-      default: return 'Hệ thống';
+      case 'light':
+        return 'Sáng';
+      case 'dark':
+        return 'Tối';
+      default:
+        return 'Hệ thống';
     }
   }
 
@@ -221,7 +244,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
               child: Center(
                 child: Column(
                   children: [
-                    Text('Cài đặt', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: isDark ? Colors.white : Colors.black87)),
+                    Text('Cài đặt',
+                        style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.bold,
+                            color: isDark ? Colors.white : Colors.black87)),
                   ],
                 ),
               ),
@@ -246,8 +273,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 title: 'Đồng bộ dữ liệu',
                 subtitle: 'Lần cuối: ${_formatLastSync(_lastSyncTime)}',
                 trailing: _isSyncing
-                    ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                    : Icon(Icons.chevron_right_rounded, color: Colors.grey.shade400, size: 22),
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2))
+                    : Icon(Icons.chevron_right_rounded,
+                        color: Colors.grey.shade400, size: 22),
                 onTap: _isSyncing ? null : _syncNow,
                 isDark: isDark,
               ),
@@ -274,7 +305,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 title: 'Thông tin cá nhân',
                 subtitle: 'Xem và cập nhật thông tin của bạn',
                 onTap: () async {
-                  final result = await Navigator.push(context, MaterialPageRoute(builder: (_) => const ProfileScreen()));
+                  final result = await Navigator.push(context,
+                      MaterialPageRoute(builder: (_) => const ProfileScreen()));
                   if (result == true && mounted) {
                     await _loadUserAvatar();
                     await _loadUserStats();
@@ -289,7 +321,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 iconColor: const Color(0xFFD97706),
                 title: 'Nâng cấp VIP',
                 subtitle: 'Mở khóa tất cả tính năng',
-                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SubscriptionScreen())),
+                onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                        builder: (_) => const SubscriptionScreen())),
                 isDark: isDark,
               ),
               _divider(isDark),
@@ -298,7 +333,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 iconColor: const Color(0xFF6366F1),
                 title: 'Đổi mật khẩu',
                 subtitle: 'Thay đổi mật khẩu tài khoản',
-                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ChangePasswordScreen())),
+                onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                        builder: (_) => const ChangePasswordScreen())),
                 isDark: isDark,
               ),
             ]),
@@ -316,7 +354,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 value: _notificationsEnabled,
                 onChanged: _toggleNotifications,
                 isDark: isDark,
-                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const NotificationSettingsScreen())),
+                onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                        builder: (_) => const NotificationSettingsScreen())),
               ),
               _divider(isDark),
               _tile(
@@ -324,7 +365,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 iconColor: const Color(0xFFEC4899),
                 title: 'Âm thanh & phát âm',
                 subtitle: 'Cấu hình âm thanh và phát âm',
-                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AudioSettingsScreen())),
+                onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                        builder: (_) => const AudioSettingsScreen())),
                 isDark: isDark,
               ),
               _divider(isDark),
@@ -333,7 +377,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 iconColor: const Color(0xFFD97706),
                 title: 'Nhắc nhở học tập',
                 subtitle: 'Đặt lịch nhắc nhở học tập mỗi ngày',
-                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ReminderSettingsScreen())),
+                onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                        builder: (_) => const ReminderSettingsScreen())),
                 isDark: isDark,
               ),
             ]),
@@ -352,18 +399,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(
-                      _settingsService.getThemeMode() == 'dark' ? Icons.dark_mode_rounded : Icons.light_mode_rounded,
+                      _settingsService.getThemeMode() == 'dark'
+                          ? Icons.dark_mode_rounded
+                          : Icons.light_mode_rounded,
                       color: const Color(0xFFF59E0B),
                       size: 18,
                     ),
                     const SizedBox(width: 6),
-                    Text(_getThemeLabel(), style: TextStyle(color: Colors.grey.shade500, fontSize: 13, fontWeight: FontWeight.w500)),
+                    Text(_getThemeLabel(),
+                        style: TextStyle(
+                            color: Colors.grey.shade500,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500)),
                     const SizedBox(width: 4),
-                    Icon(Icons.chevron_right_rounded, color: Colors.grey.shade400, size: 22),
+                    Icon(Icons.chevron_right_rounded,
+                        color: Colors.grey.shade400, size: 22),
                   ],
                 ),
                 onTap: () async {
-                  await Navigator.push(context, MaterialPageRoute(builder: (_) => const ThemeSettingsScreen()));
+                  await Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                          builder: (_) => const ThemeSettingsScreen()));
                   if (mounted) setState(() {});
                 },
                 isDark: isDark,
@@ -380,7 +437,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 iconColor: const Color(0xFF06B6D4),
                 title: 'Trợ giúp',
                 subtitle: 'Câu hỏi thường gặp và hướng dẫn',
-                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const HelpScreen())),
+                onTap: () => Navigator.push(context,
+                    MaterialPageRoute(builder: (_) => const HelpScreen())),
                 isDark: isDark,
               ),
               _divider(isDark),
@@ -392,28 +450,35 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 onTap: () => FeedbackDialog.show(context),
                 isDark: isDark,
               ),
-
               _divider(isDark),
               _tile(
                 icon: Icons.info_outline_rounded,
                 iconColor: const Color(0xFF64748B),
                 title: 'Về ứng dụng',
-                subtitle: 'Phiên bản 1.2.0.${_localWordsVersion + _localTopicsVersion}',
+                subtitle:
+                    'Phiên bản 1.2.0.${_localWordsVersion + _localTopicsVersion}',
                 onTap: () {
                   showAboutDialog(
                     context: context,
                     applicationName: AppStrings.appName,
-                    applicationVersion: '1.2.0.${_localWordsVersion + _localTopicsVersion}',
+                    applicationVersion:
+                        '1.2.0.${_localWordsVersion + _localTopicsVersion}',
                     applicationIcon: Container(
                       padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(color: const Color(0xFF8B5CF6).withOpacity(0.1), borderRadius: BorderRadius.circular(12)),
-                      child: const Icon(Icons.school, size: 48, color: Color(0xFF8B5CF6)),
+                      decoration: BoxDecoration(
+                          color: const Color(0xFF8B5CF6).withOpacity(0.1),
+                          borderRadius: BorderRadius.circular(12)),
+                      child: const Icon(Icons.school,
+                          size: 48, color: Color(0xFF8B5CF6)),
                     ),
                     children: const [
                       SizedBox(height: 16),
-                      Text('Ứng dụng học từ vựng tiếng Anh đa nền tảng', textAlign: TextAlign.center),
+                      Text('Ứng dụng học từ vựng tiếng Anh đa nền tảng',
+                          textAlign: TextAlign.center),
                       SizedBox(height: 8),
-                      Text('Phát triển với Flutter & Firebase', textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: Colors.grey)),
+                      Text('Phát triển với Flutter & Firebase',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 12, color: Colors.grey)),
                     ],
                   );
                 },
@@ -427,8 +492,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
             Center(
               child: TextButton.icon(
                 onPressed: _logout,
-                icon: Icon(Icons.logout_rounded, color: Colors.red.shade400, size: 20),
-                label: Text(AppStrings.logout, style: TextStyle(color: Colors.red.shade400, fontSize: 15, fontWeight: FontWeight.w600)),
+                icon: Icon(Icons.logout_rounded,
+                    color: Colors.red.shade400, size: 20),
+                label: Text(AppStrings.logout,
+                    style: TextStyle(
+                        color: Colors.red.shade400,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600)),
               ),
             ),
 
@@ -455,7 +525,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           borderRadius: BorderRadius.circular(24),
           boxShadow: [
-            BoxShadow(color: const Color(0xFF8B5CF6).withOpacity(0.35), blurRadius: 20, offset: const Offset(0, 8)),
+            BoxShadow(
+                color: const Color(0xFF8B5CF6).withOpacity(0.35),
+                blurRadius: 20,
+                offset: const Offset(0, 8)),
           ],
         ),
         child: Stack(
@@ -468,10 +541,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   child: Container(
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      border: Border.all(color: Colors.white.withOpacity(0.3), width: 3),
-                      boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.2), blurRadius: 12)],
+                      border: Border.all(
+                          color: Colors.white.withOpacity(0.3), width: 3),
+                      boxShadow: [
+                        BoxShadow(
+                            color: Colors.black.withOpacity(0.2),
+                            blurRadius: 12)
+                      ],
                     ),
-                    child: _buildAvatarWidget(radius: 36),
+                    child: VipAvatar(
+                      avatar: _avatarUrl,
+                      displayName: user?.displayName ?? 'User',
+                      plan: _subscriptionService.effectivePlan,
+                      radius: 36,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 16),
@@ -480,75 +563,100 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        user?.displayName ?? 'User',
-                        style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.white),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                      Row(
+                        children: [
+                          Flexible(
+                              child: Text(
+                            user?.displayName ?? 'User',
+                            style: const TextStyle(
+                                fontSize: 20,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.white),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          )),
+                          if (_subscriptionService.effectivePlan !=
+                              SubscriptionService.planFree) ...[
+                            const SizedBox(width: 8),
+                            PlanBadge(plan: _subscriptionService.effectivePlan),
+                          ],
+                        ],
                       ),
                       const SizedBox(height: 3),
                       Text(
                         user?.email ?? '',
-                        style: TextStyle(fontSize: 13, color: Colors.white.withOpacity(0.85)),
+                        style: TextStyle(
+                            fontSize: 13,
+                            color: Colors.white.withOpacity(0.85)),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
                       const SizedBox(height: 8),
-                      
+
                       // Level Badge and Progress Bar
-                      Builder(
-                        builder: (context) {
-                          final score = LevelService.calculateEffectiveScore(_learnedWords, _memoryAccuracy);
-                          final levelId = LevelService.getLevelId(score);
-                          final progress = LevelService.getProgressToNextLevel(score);
-                          
-                          return Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Flexible(
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                      decoration: BoxDecoration(
-                                        color: Colors.white.withOpacity(0.2),
-                                        borderRadius: BorderRadius.circular(20),
-                                      ),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          const Icon(Icons.star_rounded, color: Color(0xFFFDE047), size: 14),
-                                          const SizedBox(width: 4),
-                                          Flexible(
-                                            child: Text(
-                                              LevelService.getLevelLabel(levelId),
-                                              style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700),
-                                              overflow: TextOverflow.ellipsis,
-                                            ),
+                      Builder(builder: (context) {
+                        final score = LevelService.calculateEffectiveScore(
+                            _learnedWords, _memoryAccuracy);
+                        final levelId = LevelService.getLevelId(score);
+                        final progress =
+                            LevelService.getProgressToNextLevel(score);
+
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Flexible(
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 10, vertical: 4),
+                                    decoration: BoxDecoration(
+                                      color: Colors.white.withOpacity(0.2),
+                                      borderRadius: BorderRadius.circular(20),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        const Icon(Icons.star_rounded,
+                                            color: Color(0xFFFDE047), size: 14),
+                                        const SizedBox(width: 4),
+                                        Flexible(
+                                          child: Text(
+                                            LevelService.getLevelLabel(levelId),
+                                            style: const TextStyle(
+                                                color: Colors.white,
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w700),
+                                            overflow: TextOverflow.ellipsis,
                                           ),
-                                        ],
-                                      ),
+                                        ),
+                                      ],
                                     ),
                                   ),
-                                  const SizedBox(width: 8),
-                                  Text('${(progress * 100).toInt()}%', style: TextStyle(color: Colors.white.withOpacity(0.9), fontSize: 12, fontWeight: FontWeight.bold)),
-                                ],
-                              ),
-                              const SizedBox(height: 8),
-                              // Progress bar
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(4),
-                                child: LinearProgressIndicator(
-                                  value: progress,
-                                  backgroundColor: Colors.white.withOpacity(0.2),
-                                  valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF4ADE80)),
-                                  minHeight: 6,
                                 ),
+                                const SizedBox(width: 8),
+                                Text('${(progress * 100).toInt()}%',
+                                    style: TextStyle(
+                                        color: Colors.white.withOpacity(0.9),
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold)),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            // Progress bar
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(4),
+                              child: LinearProgressIndicator(
+                                value: progress,
+                                backgroundColor: Colors.white.withOpacity(0.2),
+                                valueColor: const AlwaysStoppedAnimation<Color>(
+                                    Color(0xFF4ADE80)),
+                                minHeight: 6,
                               ),
-                            ],
-                          );
-                        }
-                      ),
+                            ),
+                          ],
+                        );
+                      }),
                     ],
                   ),
                 ),
@@ -560,7 +668,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               right: 0,
               child: GestureDetector(
                 onTap: () async {
-                  final result = await Navigator.push(context, MaterialPageRoute(builder: (_) => const ProfileScreen()));
+                  final result = await Navigator.push(context,
+                      MaterialPageRoute(builder: (_) => const ProfileScreen()));
                   if (result == true && mounted) {
                     await _loadUserAvatar();
                     await _loadUserStats();
@@ -568,7 +677,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   }
                 },
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                   decoration: BoxDecoration(
                     color: Colors.white.withOpacity(0.2),
                     borderRadius: BorderRadius.circular(12),
@@ -579,7 +689,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     children: [
                       Icon(Icons.edit_rounded, color: Colors.white, size: 14),
                       SizedBox(width: 4),
-                      Text('Sửa', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600)),
+                      Text('Sửa',
+                          style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600)),
                     ],
                   ),
                 ),
@@ -599,34 +713,51 @@ class _SettingsScreenState extends State<SettingsScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Row(
         children: [
-          _statCard('🔥', '$_streak', 'Ngày streak', const Color(0xFFFF6B35), isDark),
+          _statCard(
+              '🔥', '$_streak', 'Ngày streak', const Color(0xFFFF6B35), isDark),
           const SizedBox(width: 10),
-          _statCard('🧠', '${(_memoryAccuracy * 100).toInt()}%', 'Độ nhớ', const Color(0xFF14B8A6), isDark),
+          _statCard('🧠', '${(_memoryAccuracy * 100).toInt()}%', 'Độ nhớ',
+              const Color(0xFF14B8A6), isDark),
           const SizedBox(width: 10),
-          _statCard('📚', '$_learnedWords', 'Từ đã học', const Color(0xFF3B82F6), isDark),
+          _statCard('📚', '$_learnedWords', 'Từ đã học',
+              const Color(0xFF3B82F6), isDark),
         ],
       ),
     );
   }
 
-  Widget _statCard(String emoji, String value, String label, Color color, bool isDark) {
+  Widget _statCard(
+      String emoji, String value, String label, Color color, bool isDark) {
     return Expanded(
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
         decoration: BoxDecoration(
           color: isDark ? const Color(0xFF1E1E2E) : Colors.white,
           borderRadius: BorderRadius.circular(18),
-          boxShadow: isDark ? [] : [
-            BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 12, offset: const Offset(0, 4)),
-          ],
+          boxShadow: isDark
+              ? []
+              : [
+                  BoxShadow(
+                      color: Colors.black.withOpacity(0.05),
+                      blurRadius: 12,
+                      offset: const Offset(0, 4)),
+                ],
         ),
         child: Column(
           children: [
             Text(emoji, style: const TextStyle(fontSize: 22)),
             const SizedBox(height: 6),
-            Text(value, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: isDark ? Colors.white : const Color(0xFF1E293B))),
+            Text(value,
+                style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                    color: isDark ? Colors.white : const Color(0xFF1E293B))),
             const SizedBox(height: 2),
-            Text(label, style: TextStyle(fontSize: 11, color: Colors.grey.shade500, fontWeight: FontWeight.w500)),
+            Text(label,
+                style: TextStyle(
+                    fontSize: 11,
+                    color: Colors.grey.shade500,
+                    fontWeight: FontWeight.w500)),
           ],
         ),
       ),
@@ -644,7 +775,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget _sectionTitle(String title, bool isDark) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-      child: Text(title, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Colors.grey.shade500, letterSpacing: 0.3)),
+      child: Text(title,
+          style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: Colors.grey.shade500,
+              letterSpacing: 0.3)),
     );
   }
 
@@ -655,9 +791,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
         decoration: BoxDecoration(
           color: isDark ? const Color(0xFF1E1E2E) : Colors.white,
           borderRadius: BorderRadius.circular(20),
-          boxShadow: isDark ? [] : [
-            BoxShadow(color: Colors.black.withOpacity(0.04), blurRadius: 12, offset: const Offset(0, 4)),
-          ],
+          boxShadow: isDark
+              ? []
+              : [
+                  BoxShadow(
+                      color: Colors.black.withOpacity(0.04),
+                      blurRadius: 12,
+                      offset: const Offset(0, 4)),
+                ],
         ),
         child: Column(children: children),
       ),
@@ -667,7 +808,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget _divider(bool isDark) {
     return Padding(
       padding: const EdgeInsets.only(left: 68),
-      child: Divider(height: 1, color: isDark ? Colors.white.withOpacity(0.06) : Colors.grey.shade200),
+      child: Divider(
+          height: 1,
+          color:
+              isDark ? Colors.white.withOpacity(0.06) : Colors.grey.shade200),
     );
   }
 
@@ -690,7 +834,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           child: Row(
             children: [
               Container(
-                width: 40, height: 40,
+                width: 40,
+                height: 40,
                 decoration: BoxDecoration(
                   color: iconColor.withOpacity(isDark ? 0.15 : 0.1),
                   borderRadius: BorderRadius.circular(12),
@@ -702,15 +847,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(title, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: isDark ? Colors.white : const Color(0xFF1E293B))),
+                    Text(title,
+                        style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            color: isDark
+                                ? Colors.white
+                                : const Color(0xFF1E293B))),
                     if (subtitle != null) ...[
                       const SizedBox(height: 2),
-                      Text(subtitle, style: TextStyle(fontSize: 12, color: Colors.grey.shade500), maxLines: 1, overflow: TextOverflow.ellipsis),
+                      Text(subtitle,
+                          style: TextStyle(
+                              fontSize: 12, color: Colors.grey.shade500),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis),
                     ],
                   ],
                 ),
               ),
-              trailing ?? Icon(Icons.chevron_right_rounded, color: Colors.grey.shade400, size: 22),
+              trailing ??
+                  Icon(Icons.chevron_right_rounded,
+                      color: Colors.grey.shade400, size: 22),
             ],
           ),
         ),
@@ -738,7 +895,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           child: Row(
             children: [
               Container(
-                width: 40, height: 40,
+                width: 40,
+                height: 40,
                 decoration: BoxDecoration(
                   color: iconColor.withOpacity(isDark ? 0.15 : 0.1),
                   borderRadius: BorderRadius.circular(12),
@@ -750,10 +908,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(title, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: isDark ? Colors.white : const Color(0xFF1E293B))),
+                    Text(title,
+                        style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            color: isDark
+                                ? Colors.white
+                                : const Color(0xFF1E293B))),
                     if (subtitle != null) ...[
                       const SizedBox(height: 2),
-                      Text(subtitle, style: TextStyle(fontSize: 12, color: Colors.grey.shade500), maxLines: 2, overflow: TextOverflow.ellipsis),
+                      Text(subtitle,
+                          style: TextStyle(
+                              fontSize: 12, color: Colors.grey.shade500),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis),
                     ],
                   ],
                 ),
@@ -778,13 +946,31 @@ class _SettingsScreenState extends State<SettingsScreen> {
   // ══════════════════════════════════════════
   Widget _buildAvatarWidget({double radius = 35}) {
     final user = _authService.currentUser;
-    if (_avatarUrl != null && _avatarUrl!.startsWith('/')) {
+    final avatarUrl = _avatarUrl;
+    if (avatarUrl != null && avatarUrl.startsWith('/')) {
       return ClipOval(
         child: Image.file(
-          File(_avatarUrl!),
-          width: radius * 2, height: radius * 2,
+          File(avatarUrl),
+          width: radius * 2,
+          height: radius * 2,
           fit: BoxFit.cover,
-          errorBuilder: (context, error, stackTrace) => _fallbackAvatar(user, radius),
+          errorBuilder: (context, error, stackTrace) =>
+              _fallbackAvatar(user, radius),
+        ),
+      );
+    }
+    if (avatarUrl != null &&
+        (avatarUrl.startsWith('http://') ||
+            avatarUrl.startsWith('https://') ||
+            avatarUrl.startsWith('data:image'))) {
+      return ClipOval(
+        child: Image.network(
+          avatarUrl,
+          width: radius * 2,
+          height: radius * 2,
+          fit: BoxFit.cover,
+          errorBuilder: (context, error, stackTrace) =>
+              _fallbackAvatar(user, radius),
         ),
       );
     }
@@ -797,7 +983,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       backgroundColor: Colors.white,
       child: Text(
         user?.displayName?.substring(0, 1).toUpperCase() ?? 'U',
-        style: TextStyle(fontSize: radius * 0.9, fontWeight: FontWeight.bold, color: const Color(0xFF8B5CF6)),
+        style: TextStyle(
+            fontSize: radius * 0.9,
+            fontWeight: FontWeight.bold,
+            color: const Color(0xFF8B5CF6)),
       ),
     );
   }

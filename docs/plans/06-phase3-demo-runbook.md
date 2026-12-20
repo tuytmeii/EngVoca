@@ -5,8 +5,8 @@ Tai lieu nay huong dan chuan bi va chay demo tinh nang AI chay local (Ollama) cu
 ## 1. Tong quan
 
 - App Flutter goi **proxy Next.js** `/api/ai`, proxy goi **Ollama** tren may (model `qwen2.5:3b`).
-- Thu tu nguon AI: **Ollama -> Gemini -> OpenAI**.
-- **Luu y quan trong:** hai key Gemini va OpenAI hien tai **da het hieu luc**. Khi Ollama loi, app **khong co nguon du phong**, chi hien thong bao loi ro rang. Nghia la demo **phai bat Ollama truoc**.
+- Thu tu nguon AI: **Ollama -> Gemini -> OpenAI** (tất cả đi qua Next.js proxy; key cloud chỉ nằm ở `.env.local` server).
+- **Luu y:** Gemini đã cấu hình ở server `.env.local`; OpenAI đang để trống. Khi Ollama lỗi, proxy sẽ fallback sang Gemini. Nếu Gemini cũng không khả dụng, app hiện thông báo lỗi rõ ràng.
 - Model 3B manh o dinh dang, **yeu o noi dung ngu phap tinh** (xem muc 6).
 
 ## 2. Yeu cau truoc khi demo
@@ -53,23 +53,26 @@ Tai lieu nay huong dan chuan bi va chay demo tinh nang AI chay local (Ollama) cu
 | 7 | Mo **Admin -> Dashboard** | Widget Local AI hien ty le Ollama/cache/loi, do tre TB, request theo tinh nang |
 | 8 | Mo **Admin -> Flags**, tat `ollama_enabled` roi dung AI lai | App bo qua Ollama ngay (se bao loi vi khong con cloud) |
 
-### Kich ban phu: tat Ollama giua chung
+### Kịch bản phụ: tắt Ollama giữa chừng
 
-Luu y: **khong co fallback sang Gemini** vi key da het hieu luc.
+1. Tắt Ollama: `Stop-Process -Name ollama* -Force` hoặc thoát từ khay hệ thống.
+2. Dùng một tính năng AI trong app.
+3. Kết quả mong đợi: proxy thử Gemini server-side. Nếu Gemini không khả dụng (hoặc key hết quota), app hiện thông báo lỗi rõ ràng; lượt AI chỉ bị tính nếu có kết quả thành công.
+4. Bật lại: chạy `scripts/start-demo.ps1`, thử lại.
 
-1. Tat Ollama: `Stop-Process -Name ollama* -Force` hoac thoat tu khay he thong.
-2. Dung mot tinh nang AI trong app.
-3. Ket qua mong doi: proxy tra `ollama_down` nhanh (~0.3s), app hien thong bao **"May chu AI noi bo (Ollama) chua chay va cac nguon AI dam may cung khong kha dung"**, luot AI **khong bi tru**.
-4. Bat lai: chay `scripts/start-demo.ps1`, thu lai.
+### Kịch bản phụ: fallback Gemini khi tắt Ollama
 
-Neu sau nay thay key Gemini/OpenAI moi trong `lib/utils/env.dart`, kich ban nay se tro thanh "fallback sang Gemini" nhu thiet ke ban dau.
+1. Đảm bảo `GEMINI_API_KEY` đã có trong `engvoca-web-main/.env.local` và restart Next.js.
+2. Tắt flag `ollama_enabled` trong Admin → Flags (hoặc dừng Ollama).
+3. Gọi một tính năng AI; kỳ vọng proxy trả `source=gemini`, quota vẫn chỉ tăng 1 lượt.
+4. Nếu thấy `not_configured`/`cloud_error`, kiểm tra `.env.local`, model và log server; không thêm key vào Flutter.
+5. Bật lại Ollama/flag trước demo Local AI.
 
-## 5. Thong bao loi trong app
 
 | Ly do (proxy) | Thong bao nguoi dung thay |
 |---|---|
 | `bad_output` | AI noi bo tra ket qua chua hop le, hay bam thu lai |
-| `ollama_down` | May chu AI noi bo chua chay, can bat Ollama |
+| `ollama_down` | Ollama không phản hồi; proxy thử Gemini tiếp, nếu cloud cũng lỗi thì app báo không có nguồn AI khả dụng |
 | `rate_limited` | Gui qua nhanh, doi mot chut |
 | `timeout` | AI phan hoi qua lau |
 | khac | Khong co nguon AI nao kha dung luc nay |
@@ -90,7 +93,7 @@ Neu sau nay thay key Gemini/OpenAI moi trong `lib/utils/env.dart`, kich ban nay 
 | `ollama ps` khong phai 100% GPU | Dong app dung nhieu VRAM/RAM; kiem tra `nvidia-smi` |
 | Emulator khong goi duoc proxy | Dung `10.0.2.2:3000`, ban debug da bat cleartext |
 | App bao `ollama_down` | `ollama serve`, hoac chay lai `scripts/start-demo.ps1` |
-| App bao `disabled`/bo qua Ollama | Bat `ollama_enabled` o Admin -> Flags |
+| Runtime proxy test | Script `scripts/test-ai-proxy.mjs` đã lấy được Firebase ID token và nhận `source=ollama`; chưa xác nhận `source=gemini` vì chưa được tắt flag trong môi trường test |
 | 401 tu proxy | Dang nhap lai de lay ID token moi |
 | 429 | Doi 1 phut (gioi han 10 request/phut/nguoi dung) |
 | Dien thoai that khong goi duoc | Kiem tra firewall cong 3000, dung `-H 0.0.0.0` hoac tunnel |

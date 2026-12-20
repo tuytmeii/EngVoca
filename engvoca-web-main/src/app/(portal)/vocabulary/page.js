@@ -20,6 +20,7 @@ import { mapWordProgress, countByStatus, getStatusDisplay } from "@/mappers/word
 import { speak } from "@/lib/tts";
 import WordDetailModal from "@/components/portal/WordDetailModal";
 import TopicSelector from "@/components/portal/TopicSelector";
+import UpgradeTopicModal from "@/components/portal/UpgradeTopicModal";
 
 const COLOR_MAP = {
   '#4CAF50': 'from-emerald-400 to-emerald-600',
@@ -50,7 +51,7 @@ const STATUS_COLORS = {
 
 export default function VocabularyPage() {
   const router = useRouter();
-  const { user } = useAuth();
+  const { user, effectivePlan } = useAuth();
   const chipsRef = useRef(null);
 
   const [loading, setLoading] = useState(true);
@@ -65,6 +66,7 @@ export default function VocabularyPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [showCTADropdown, setShowCTADropdown] = useState(false);
+  const [lockedTopicModal, setLockedTopicModal] = useState(null);
 
   // Load topics
   useEffect(() => {
@@ -76,8 +78,8 @@ export default function VocabularyPage() {
           getUserStats(user.uid),
         ]);
 
-        const parents = allTopics.filter((t) => !t.parent_id);
-        const children = allTopics.filter((t) => t.parent_id);
+        const parents = allTopics.filter((t) => !t.parent_id && !t.parentId);
+        const children = allTopics.filter((t) => t.parent_id || t.parentId);
 
         setParentTopics(parents);
         setAllChildTopics(children);
@@ -93,8 +95,13 @@ export default function VocabularyPage() {
         if (parents.length > 0) {
           const activeParent = preselectedParent || parents[0];
           setSelectedParentId(activeParent.id);
-          const firstChildren = children.filter((c) => c.parent_id === activeParent.id);
-          if (firstChildren.length > 0) setSelectedTopicId(firstChildren[0].id);
+          const firstChildren = children.filter((c) => String(c.parent_id ?? c.parentId ?? "") === String(activeParent.id));
+          const tiers = { free: 0, plus: 1, premium: 2 };
+          const accessibleChild = firstChildren.find((child) => {
+            const required = String(child.requiredPlan || child.required_plan || "free").toLowerCase();
+            return tiers[required] !== undefined && (tiers[effectivePlan] ?? 0) >= tiers[required];
+          });
+          setSelectedTopicId(accessibleChild?.id || "");
         }
       } catch (e) {
         console.error(e);
@@ -103,10 +110,10 @@ export default function VocabularyPage() {
       }
     }
     load();
-  }, [user]);
+  }, [user, effectivePlan]);
 
   // Child topics for selected parent
-  const topics = allChildTopics.filter((t) => t.parent_id === selectedParentId);
+  const topics = allChildTopics.filter((t) => String(t.parent_id ?? t.parentId ?? "") === String(selectedParentId));
 
   // Load words when topic changes
   useEffect(() => {
@@ -241,18 +248,33 @@ export default function VocabularyPage() {
         selectedParentId={selectedParentId}
         onSelectParent={(id) => {
           setSelectedParentId(id);
-          const children = allChildTopics.filter((c) => c.parent_id === id);
-          if (children.length > 0) setSelectedTopicId(children[0].id);
+          const children = allChildTopics.filter((c) => String(c.parent_id ?? c.parentId ?? "") === String(id));
+          const accessibleChild = children.find((child) => {
+            const required = String(child.requiredPlan || child.required_plan || "free").toLowerCase();
+            const tiers = { free: 0, plus: 1, premium: 2 };
+            return tiers[required] !== undefined && (tiers[effectivePlan] ?? 0) >= tiers[required];
+          });
+          setSelectedTopicId(accessibleChild?.id || "");
           setSearchQuery("");
           setStatusFilter("all");
         }}
         childTopics={topics}
         selectedTopicId={selectedTopicId}
         onSelectTopic={(id) => {
+          const targetTopic = allChildTopics.find((t) => String(t.id) === String(id));
+          if (!targetTopic) return;
+          const required = String(targetTopic.requiredPlan || targetTopic.required_plan || "free").toLowerCase();
+          const tiers = { free: 0, plus: 1, premium: 2 };
+          if (tiers[required] === undefined || (tiers[effectivePlan] ?? 0) < tiers[required]) {
+            setLockedTopicModal(targetTopic);
+            return;
+          }
           setSelectedTopicId(id);
           setSearchQuery("");
           setStatusFilter("all");
         }}
+        effectivePlan={effectivePlan}
+        onLockedTopic={(topic) => setLockedTopicModal(topic)}
         className="mb-5"
       />
 
@@ -452,6 +474,18 @@ export default function VocabularyPage() {
           progressMap={wordProgressMap}
         />
       )}
+
+      <UpgradeTopicModal
+        open={!!lockedTopicModal}
+        onClose={() => setLockedTopicModal(null)}
+        onUpgrade={() => {
+          const name = lockedTopicModal?.name || "";
+          setLockedTopicModal(null);
+          router.push(`/subscription?topic=${encodeURIComponent(name)}`);
+        }}
+        itemName={lockedTopicModal?.name}
+        requiredPlan={lockedTopicModal?.requiredPlan || lockedTopicModal?.required_plan || "plus"}
+      />
     </div>
   );
 }

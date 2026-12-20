@@ -9,7 +9,7 @@ import {
   signOut,
   updateProfile,
 } from "firebase/auth";
-import { doc, getDoc, setDoc } from "firebase/firestore";
+import { doc, getDoc, setDoc, onSnapshot } from "firebase/firestore";
 import { auth, db, googleProvider } from "./firebase";
 import { isAdminUser, getUserRole } from "./adminAuth";
 
@@ -19,6 +19,22 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [userData, setUserData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  const normalizePlan = (raw) => {
+    const value = String(raw || "free").trim().toLowerCase();
+    return ["free", "plus", "premium"].includes(value) ? value : "free";
+  };
+
+  const effectivePlan = (() => {
+    const plan = normalizePlan(userData?.plan);
+    const expiry = userData?.planExpiresAt?.toDate
+      ? userData.planExpiresAt.toDate()
+      : userData?.planExpiresAt ? new Date(userData.planExpiresAt) : null;
+    return plan !== "free" && expiry && expiry <= new Date() ? "free" : plan;
+  })();
+
+  const refreshUserData = () => setRefreshKey((value) => value + 1);
 
   // Listen to auth state changes
   useEffect(() => {
@@ -42,8 +58,6 @@ export function AuthProvider({ children }) {
               learnedWords: 0,
               dailyGoal: 15,
               isOnboarded: false,
-              plan: "free",
-              totalSpent: 0,
             };
             await setDoc(doc(db, "users", firebaseUser.uid), newUserData, { merge: true });
             setUserData(newUserData);
@@ -60,17 +74,30 @@ export function AuthProvider({ children }) {
     });
 
     return () => unsubscribe();
-  }, []);
+  }, [refreshKey]);
 
-  // Email/Password login
+  useEffect(() => {
+    if (!user?.uid) return undefined;
+    return onSnapshot(doc(db, "users", user.uid), (snapshot) => {
+      if (snapshot.exists()) setUserData(snapshot.data());
+    }, (error) => console.error("User entitlement listener failed:", error));
+  }, [user?.uid]);
+
+  const clearPromptSession = (uid) => {
+    if (typeof window === "undefined" || !uid) return;
+    sessionStorage.removeItem(`vip_upgrade_prompt_seen_${uid}`);
+  };
+
   const login = async (email, password) => {
     const result = await signInWithEmailAndPassword(auth, email, password);
+    clearPromptSession(result.user?.uid);
     return result.user;
   };
 
   // Email/Password register
   const register = async (email, password, displayName) => {
     const result = await createUserWithEmailAndPassword(auth, email, password);
+    clearPromptSession(result.user?.uid);
     // Update display name
     await updateProfile(result.user, { displayName });
     // Create Firestore document
@@ -94,6 +121,7 @@ export function AuthProvider({ children }) {
   // Google Sign-In
   const loginWithGoogle = async () => {
     const result = await signInWithPopup(auth, googleProvider);
+    clearPromptSession(result.user?.uid);
     // Create/update Firestore document
     const userDoc = await getDoc(doc(db, "users", result.user.uid));
     if (!userDoc.exists()) {
@@ -117,6 +145,7 @@ export function AuthProvider({ children }) {
 
   // Logout
   const logout = async () => {
+    clearPromptSession(user?.uid);
     await signOut(auth);
   };
 
@@ -126,6 +155,9 @@ export function AuthProvider({ children }) {
   const value = {
     user,
     userData,
+    effectivePlan,
+    planExpiresAt: userData?.planExpiresAt || null,
+    refreshUserData,
     loading,
     isAdmin,
     userRole,

@@ -17,6 +17,7 @@ import 'quiz_screen.dart';
 import 'review_screen.dart';
 import 'progress_screen.dart';
 import 'settings_screen.dart';
+import 'subscription_screen.dart';
 import 'vocabulary_list_screen.dart';
 import 'dictionary_screen.dart';
 import 'daily_review_screen.dart';
@@ -42,6 +43,10 @@ import 'package:flutter_animate/flutter_animate.dart';
 import '../widgets/common/animated_list_item.dart';
 import '../widgets/common/skeleton_loader.dart';
 import '../services/level_service.dart';
+import '../services/subscription_service.dart';
+import '../widgets/plan_badge.dart';
+import '../widgets/paywall_dialog.dart';
+import '../widgets/vip_avatar.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -54,12 +59,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   final _dbHelper = DatabaseHelper.instance;
   final _authService = AuthService();
   final _syncService = SyncService();
+  final _subscriptionService = SubscriptionService();
   int _selectedIndex = 0;
   String? _targetTopicId;
   List<Topic> _topics = [];
   bool _isLoading = true;
   User? _currentUser;
-  
+
   // Dashboard Metrics
   int _dueWordsCount = 0;
   int _newWordsCount = 0;
@@ -69,16 +75,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   // Daily Goal Progress (word-count based)
   int _reviewedTodayCount = 0;
   int _newLearnedTodayCount = 0;
-  
+
   // Adaptive Learning
   int _difficultWordsCount = 0;
   double _memoryAccuracy = 1.0;
 
-  // ✅ Smart Sync Banner
+  bool _planLoaded = false;
+  bool _upgradePromptHandledThisSession = false;
+  bool _isModalQueueRunning = false;
   bool _showSyncBanner = false;
-
-  // ✅ Track active modal to avoid overlap
-  bool _isShowingAnnouncement = false;
 
   @override
   void initState() {
@@ -86,11 +91,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _loadTopics();
     _loadUser();
+    _subscriptionService.getAllAiDailyLimits(forceRefresh: true);
+    _subscriptionService.getCurrentPlan().then((_) {
+      if (!mounted) return;
+      setState(() => _planLoaded = true);
+      _processModalQueue();
+    });
     _loadBadgeStats();
     _loadWeeklyStreak();
     _loadDailyProgress();
     _smartSyncCheck();
-    _checkSmartContentUpdate();
+    _checkSmartContentUpdate(force: true);
   }
 
   @override
@@ -108,6 +119,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     } else if (state == AppLifecycleState.resumed) {
       // App quay lại → reload streak + user data + check updates
       timerProvider.checkDailyReset();
+      _subscriptionService.getAllAiDailyLimits(forceRefresh: true);
+      _subscriptionService.getCurrentPlan();
       _loadUser();
       _loadWeeklyStreak();
       _loadDailyProgress();
@@ -115,11 +128,354 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
   }
 
+  String _currentTabName() {
+    if (_selectedIndex == 1) return 'vocabulary';
+    if (_selectedIndex == 2) return 'dictionary';
+    if (_selectedIndex == 3) return 'progress';
+    if (_selectedIndex == 4) return 'settings';
+    return 'home';
+  }
+
+  Future<void> _processModalQueue() async {
+    if (_isModalQueueRunning || !mounted || !_planLoaded) return;
+    _isModalQueueRunning = true;
+    try {
+      await Future.delayed(const Duration(milliseconds: 500));
+      if (!mounted) return;
+
+      // 1. Popup mua gói cho tài khoản Free (mỗi lần đăng nhập/mở app, có nút Nhắc lại sau 1 ngày/acc và nút X)
+      final uid = _authService.currentUser?.uid ?? 'guest';
+      final plan = _subscriptionService.effectivePlan;
+      if (plan == SubscriptionService.planFree &&
+          !_upgradePromptHandledThisSession) {
+        _upgradePromptHandledThisSession = true;
+        final prefs = await SharedPreferences.getInstance();
+        final today = DateTime.now().toIso8601String().substring(0, 10);
+        final snoozedDate = prefs.getString('vip_upgrade_snooze_date_$uid');
+        if (snoozedDate != today) {
+          final limits = await _subscriptionService.getAllAiDailyLimits();
+          if (!mounted) return;
+          final action = await _showFreeUpgradeDialog(
+            freeLimit: limits[SubscriptionService.planFree] ?? 5,
+            plusLimit: limits[SubscriptionService.planPlus] ?? 200,
+            premiumLimit: limits[SubscriptionService.planPremium] ?? -1,
+          );
+          if (action == 'snooze') {
+            await prefs.setString('vip_upgrade_snooze_date_$uid', today);
+          } else if (action == 'upgrade' && mounted) {
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const SubscriptionScreen()),
+            );
+            return;
+          }
+          if (!mounted) return;
+          await Future.delayed(const Duration(milliseconds: 280));
+        }
+      }
+
+      // 2. Hiện các popup thông báo nhà phát hành lần lượt từng cái một
+      final isDark = Theme.of(context).brightness == Brightness.dark;
+      final config = context.read<SystemConfigService>();
+      final tabName = _currentTabName();
+
+      while (mounted) {
+        Map<String, dynamic>? nextAnn;
+        for (final ann in config.activeAnnouncements) {
+          final mode = ann['displayMode'] ?? 'banner';
+          if (mode != 'popup' && mode != 'bottom_sheet') continue;
+          final targetScreens = ann['targetScreens'];
+          final matches = targetScreens == null ||
+              config.matchesScreen(ann, tabName);
+          if (!matches) continue;
+          if (config.isDismissedThisSession(ann['id'] ?? '')) continue;
+          nextAnn = ann;
+          break;
+        }
+        if (nextAnn == null) break;
+
+        final mode = nextAnn['displayMode'] ?? 'popup';
+        if (mode == 'popup') {
+          await _showAnnouncementPopup(nextAnn, isDark, config);
+        } else {
+          await _showAnnouncementBottomSheet(nextAnn, isDark, config);
+        }
+        if (!mounted) break;
+        await Future.delayed(const Duration(milliseconds: 280));
+      }
+    } finally {
+      _isModalQueueRunning = false;
+    }
+  }
+
+  Future<String?> _showFreeUpgradeDialog({
+    int freeLimit = 5,
+    int plusLimit = 200,
+    int premiumLimit = -1,
+  }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    const gradientColors = [Color(0xFF3B82F6), Color(0xFF6366F1), Color(0xFF8B5CF6)];
+    final plusText = plusLimit == -1 ? 'không giới hạn' : '$plusLimit lượt/ngày';
+    final premText = premiumLimit == -1 ? 'không giới hạn' : '$premiumLimit lượt/ngày';
+    return showDialog<String>(
+      context: context,
+      barrierDismissible: true,
+      builder: (ctx) => Dialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+        backgroundColor: isDark ? const Color(0xFF131B35) : Colors.white,
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: double.infinity,
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  colors: gradientColors,
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+              ),
+              child: Stack(
+                children: [
+                  Positioned(
+                    top: -28,
+                    right: -22,
+                    child: Container(
+                      width: 112,
+                      height: 112,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: Colors.white.withOpacity(0.12),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    bottom: -24,
+                    left: -18,
+                    child: Container(
+                      width: 78,
+                      height: 78,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: Colors.white.withOpacity(0.08),
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(22, 18, 12, 22),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(11),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withOpacity(0.22),
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(
+                                    color: Colors.white.withOpacity(0.35)),
+                              ),
+                              child: const Icon(Icons.workspace_premium_rounded,
+                                  color: Colors.amberAccent, size: 28),
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.close_rounded,
+                                  color: Colors.white),
+                              style: IconButton.styleFrom(
+                                backgroundColor: Colors.white.withOpacity(0.18),
+                              ),
+                              onPressed: () => Navigator.pop(ctx, 'close'),
+                              tooltip: 'Đóng',
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 14),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withOpacity(0.22),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: const Text(
+                            '✨ ENGVOCA PLUS & PREMIUM',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.7,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        const Text(
+                          'Mở khóa học tập không giới hạn',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 20,
+                            fontWeight: FontWeight.w800,
+                            height: 1.25,
+                          ),
+                        ),
+                        const SizedBox(height: 5),
+                        Text(
+                          'Gói Free có sẵn ${freeLimit == -1 ? 'AI không giới hạn' : '$freeLimit lượt AI cơ bản/ngày'}. Nâng cấp để học toàn bộ lộ trình!',
+                          style: TextStyle(
+                            color: Colors.white.withOpacity(0.88),
+                            fontSize: 12.5,
+                            height: 1.35,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+              child: Column(
+                children: [
+                  _upgradeBenefitCard(
+                    isDark: isDark,
+                    icon: Icons.menu_book_rounded,
+                    accent: const Color(0xFF3B82F6),
+                    text: 'Mở khóa toàn bộ chủ đề IELTS, TOEIC & chuyên ngành',
+                  ),
+                  const SizedBox(height: 8),
+                  _upgradeBenefitCard(
+                    isDark: isDark,
+                    icon: Icons.smart_toy_rounded,
+                    accent: const Color(0xFF8B5CF6),
+                    text: 'AI học tập mạnh mẽ: Plus $plusText, Premium $premText (Roleplay & Tạo truyện)',
+                  ),
+                  const SizedBox(height: 8),
+                  _upgradeBenefitCard(
+                    isDark: isDark,
+                    icon: Icons.sync_rounded,
+                    accent: const Color(0xFF10B981),
+                    text: 'Đồng bộ tiến độ học tập giữa Web và Mobile',
+                  ),
+                  const SizedBox(height: 18),
+                  Container(
+                    width: double.infinity,
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(colors: gradientColors),
+                      borderRadius: BorderRadius.circular(14),
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(0xFF6366F1).withOpacity(0.32),
+                          blurRadius: 14,
+                          offset: const Offset(0, 6),
+                        ),
+                      ],
+                    ),
+                    child: ElevatedButton.icon(
+                      onPressed: () => Navigator.pop(ctx, 'upgrade'),
+                      icon: const Icon(Icons.rocket_launch_rounded, size: 18),
+                      label: const Text(
+                        'Xem gói nâng cấp',
+                        style: TextStyle(
+                            fontSize: 15, fontWeight: FontWeight.bold),
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.transparent,
+                        shadowColor: Colors.transparent,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: () => Navigator.pop(ctx, 'snooze'),
+                      icon: const Icon(Icons.schedule_rounded, size: 16),
+                      label: const Text('Nhắc lại sau (hôm nay không hiện nữa)'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: isDark
+                            ? Colors.grey.shade300
+                            : Colors.grey.shade700,
+                        side: BorderSide(
+                          color: isDark
+                              ? Colors.white.withOpacity(0.14)
+                              : Colors.grey.shade300,
+                        ),
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _upgradeBenefitCard({
+    required bool isDark,
+    required IconData icon,
+    required Color accent,
+    required String text,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: isDark
+            ? const Color(0xFF0F172A).withOpacity(0.75)
+            : const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: isDark
+              ? Colors.white.withOpacity(0.08)
+              : Colors.grey.shade200,
+        ),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(
+              color: accent.withOpacity(0.14),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(icon, size: 17, color: accent),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w500,
+                color: isDark ? Colors.grey.shade200 : const Color(0xFF334155),
+                height: 1.35,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _loadUser() async {
     final firebaseUser = _authService.currentUser;
     if (firebaseUser != null) {
       var userMap = await _dbHelper.getLocalUser(firebaseUser.uid);
-      
+
       // ✅ Nếu chưa có user local → tạo mới từ Firebase data
       if (userMap == null) {
         print('⚠️ Local user not found, creating from Firebase data');
@@ -132,21 +488,27 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         );
         userMap = await _dbHelper.getLocalUser(firebaseUser.uid);
       }
-      
+
       if (userMap != null && mounted) {
         setState(() {
           _currentUser = User.fromMap(userMap!);
         });
-        print('👤 User loaded: streak=${_currentUser?.currentStreak}, xp=${_currentUser?.totalXp}, level=${_currentUser?.level}');
-        
+        print(
+            '👤 User loaded: streak=${_currentUser?.currentStreak}, xp=${_currentUser?.totalXp}, level=${_currentUser?.level}');
+
         // ✅ Initialize Study Timer (background tracking for streak)
         if (_currentUser != null) {
           // Migration: old users with minute-based goals (10, 15) → word-based
           int dailyGoal = _currentUser!.dailyGoal;
           bool migrated = false;
-          
-          if (dailyGoal == 10) { dailyGoal = 15; migrated = true; }
-          else if (dailyGoal == 15) { dailyGoal = 20; migrated = true; }
+
+          if (dailyGoal == 10) {
+            dailyGoal = 15;
+            migrated = true;
+          } else if (dailyGoal == 15) {
+            dailyGoal = 20;
+            migrated = true;
+          }
           // 20 and 30 stay as-is
 
           if (migrated) {
@@ -160,7 +522,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             // Update Firebase
             final updatedUser = _currentUser!.copyWith(dailyGoal: dailyGoal);
             await FirebaseService().updateUser(updatedUser);
-            
+
             if (mounted) {
               setState(() {
                 _currentUser = updatedUser;
@@ -173,12 +535,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             _currentUser!.id,
             dailyGoal, // Still used for background time tracking
           );
-          
+
           // ✅ Check if streak is broken (Login Check only)
           await GamificationService().updateStreak(null, false);
-          
+
           // Reload user after streak check to update UI
-          final refreshedUserMap = await _dbHelper.getLocalUser(_currentUser!.id);
+          final refreshedUserMap =
+              await _dbHelper.getLocalUser(_currentUser!.id);
           if (refreshedUserMap != null && mounted) {
             setState(() {
               _currentUser = User.fromMap(refreshedUserMap);
@@ -195,7 +558,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       final newLearned = await _dbHelper.countNewLearnedToday();
       final difficultWords = await _dbHelper.getDifficultWords(limit: 1000);
       final accuracy = await _dbHelper.getGlobalMemoryAccuracy();
-      
+
       if (mounted) {
         setState(() {
           _reviewedTodayCount = reviewed;
@@ -213,17 +576,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     setState(() => _isLoading = true);
     try {
       print('🔄 Loading topics...');
-      
+
       await _dbHelper.updateTopicCounts();
-      
+
       final topics = await _dbHelper.getParentTopics();
-      
+
       // Fetch System Counts for Dashboard
       final dueWords = await _dbHelper.countDueWords(DateTime.now());
       final newWords = await _dbHelper.countNewWords();
-      
+
       print('✅ Loaded ${topics.length} topics');
-      
+
       for (var topic in topics) {
         final wordCount = await _dbHelper.countWordsByTopic(topic.id!);
         print('  📚 ${topic.name}:');
@@ -231,7 +594,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         print('     - Words in DB: $wordCount');
         print('     - Displayed count: ${topic.wordCount}');
       }
-      
+
       final sampleWords = await _dbHelper.getRandomWords(5);
       if (sampleWords.isNotEmpty) {
         print('\n📖 Sample words and their topic IDs:');
@@ -239,7 +602,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           print('   - ${word.word}: topicId="${word.topicId}"');
         }
       }
-      
+
       setState(() {
         _topics = topics;
         _dueWordsCount = dueWords;
@@ -268,23 +631,24 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (user == null) return;
 
     try {
-      // ✅ One-time migration: full download for fresh installs / clear data
+      // ✅ One-time migration: full download for fresh installs / per-user DB
       final prefs = await SharedPreferences.getInstance();
-      final migrated = prefs.getBool('sync_v5_migrated') ?? false;
+      final migratedKey = 'sync_v5_migrated_${user.uid}';
+      final migrated = prefs.getBool(migratedKey) ?? false;
       if (!migrated) {
         print('🔄 Sync v5 migration: full download for first-time setup...');
         await _syncService.downloadProgress(user.uid, deltaOnly: false);
-        
+
         // Reload all local data after migration download
         await _loadUser();
         await _loadTopics();
         await _loadBadgeStats();
         await _loadWeeklyStreak();
         await _loadDailyProgress();
-        
-        await prefs.setBool('sync_v5_migrated', true);
+
+        await prefs.setBool(migratedKey, true);
         print('✅ Sync v5 migration complete');
-        
+
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
@@ -300,19 +664,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       // 1. Check if server has newer data (costs 1 Firebase Read)
       final result = await _syncService.checkForWebChanges(user.uid);
       print('🔍 Smart sync: $result');
-      
+
       if (result.needsSync && result.source == 'web') {
         // ✅ Web changes detected → Delta download only (no upload needed)
         print('📥 Web changes detected, downloading delta...');
         await _syncService.downloadProgress(user.uid, deltaOnly: true);
-        
+
         // Reload local UI data
         await _loadUser();
         await _loadTopics();
         await _loadBadgeStats();
         await _loadWeeklyStreak();
         await _loadDailyProgress();
-        
+
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
@@ -335,15 +699,33 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   /// ✅ Smart Content Sync: Content Delta Logic (Phase 4)
   Future<void> _checkSmartContentUpdate({bool force = false}) async {
     try {
-      final updateInfo = await _syncService.checkContentUpdateNeeded(force: force);
+      final updateInfo =
+          await _syncService.checkContentUpdateNeeded(force: force);
       if (!updateInfo.hasUpdate || !mounted) return;
 
       switch (updateInfo.uxType) {
         case UpdateUXType.patch:
-          // Silent sync in background
+          // Silent sync in background + toast báo cập nhật xong
           print('🔄 Smart Content Sync: Patch update triggered silently');
-          await _syncService.syncContentData(force: force);
-          _loadTopics(); // Reload silently
+          final status = await _syncService.syncContentData(force: true);
+          if (status == ContentSyncStatus.failed && mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                  content:
+                      Text('Cập nhật nội dung thất bại. Vui lòng thử lại.'),
+                  backgroundColor: Colors.red),
+            );
+          } else if (status == ContentSyncStatus.success && mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('✅ Đã cập nhật dữ liệu học tập mới'),
+                backgroundColor: Color(0xFF10B981),
+                duration: Duration(seconds: 2),
+              ),
+            );
+          }
+          await _loadTopics();
+          await _loadDailyProgress();
           break;
 
         case UpdateUXType.minor:
@@ -353,26 +735,35 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             SnackBar(
               content: Row(
                 children: const [
-                  SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)),
+                  SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2, color: Colors.white)),
                   SizedBox(width: 12),
                   Text('Đang cập nhật dữ liệu học tập...'),
                 ],
               ),
-              duration: const Duration(seconds: 10), // Keep it open while syncing
+              duration:
+                  const Duration(seconds: 10), // Keep it open while syncing
               backgroundColor: const Color(0xFF3B82F6),
             ),
           );
 
-          await _syncService.syncContentData(force: force);
+          final status = await _syncService.syncContentData(force: force);
           _loadTopics(); // Reload data
 
           if (mounted) {
             snackbarController.close();
             ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('✅ Dữ liệu học tập đã được cập nhật'),
+              SnackBar(
+                content: Text(status == ContentSyncStatus.failed
+                    ? 'Cập nhật thất bại, dữ liệu cũ vẫn được giữ nguyên.'
+                    : '✅ Dữ liệu học tập đã được cập nhật'),
                 duration: Duration(seconds: 2),
-                backgroundColor: Color(0xFF10B981), // Emerald Success
+                backgroundColor: status == ContentSyncStatus.failed
+                    ? Colors.red
+                    : const Color(0xFF10B981), // Emerald Success
               ),
             );
           }
@@ -384,8 +775,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           final success = await Navigator.push<bool>(
             context,
             PageRouteBuilder(
-              pageBuilder: (context, animation, secondaryAnimation) => ContentUpdateScreen(updateInfo: updateInfo),
-              transitionsBuilder: (context, animation, secondaryAnimation, child) {
+              pageBuilder: (context, animation, secondaryAnimation) =>
+                  ContentUpdateScreen(updateInfo: updateInfo),
+              transitionsBuilder:
+                  (context, animation, secondaryAnimation, child) {
                 return FadeTransition(opacity: animation, child: child);
               },
               fullscreenDialog: true,
@@ -473,76 +866,77 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       return SingleChildScrollView(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // 1. Header Skeleton
-          Padding(
-            padding: EdgeInsets.fromLTRB(16, MediaQuery.of(context).padding.top + 12, 16, 12),
-            child: Row(
-              children: [
-                const SkeletonBox(width: 44, height: 44, borderRadius: 22),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: const [
-                      SkeletonBox(width: 80, height: 12, borderRadius: 4),
-                      SizedBox(height: 8),
-                      SkeletonBox(width: 130, height: 18, borderRadius: 4),
-                    ],
+          children: [
+            // 1. Header Skeleton
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                  16, MediaQuery.of(context).padding.top + 12, 16, 12),
+              child: Row(
+                children: [
+                  const SkeletonBox(width: 44, height: 44, borderRadius: 22),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: const [
+                        SkeletonBox(width: 80, height: 12, borderRadius: 4),
+                        SizedBox(height: 8),
+                        SkeletonBox(width: 130, height: 18, borderRadius: 4),
+                      ],
+                    ),
                   ),
-                ),
-                const SkeletonBox(width: 32, height: 32, borderRadius: 16),
-              ],
+                  const SkeletonBox(width: 32, height: 32, borderRadius: 16),
+                ],
+              ),
             ),
-          ),
-          
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Column(
-              children: const [
-                // 2. Stats Card Skeleton
-                SkeletonBox(height: 90, borderRadius: 20),
-                SizedBox(height: 12),
-                // 3. Difficult Words Skeleton
-                SkeletonBox(height: 64, borderRadius: 16),
-                SizedBox(height: 12),
-                // 4. Daily Goal Skeleton
-                SkeletonBox(height: 220, borderRadius: 24),
-                SizedBox(height: 12),
-                // 5. Primary CTA Skeleton
-                SkeletonBox(height: 64, borderRadius: 20),
-                SizedBox(height: 24),
-              ],
+
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Column(
+                children: const [
+                  // 2. Stats Card Skeleton
+                  SkeletonBox(height: 90, borderRadius: 20),
+                  SizedBox(height: 12),
+                  // 3. Difficult Words Skeleton
+                  SkeletonBox(height: 64, borderRadius: 16),
+                  SizedBox(height: 12),
+                  // 4. Daily Goal Skeleton
+                  SkeletonBox(height: 220, borderRadius: 24),
+                  SizedBox(height: 12),
+                  // 5. Primary CTA Skeleton
+                  SkeletonBox(height: 64, borderRadius: 20),
+                  SizedBox(height: 24),
+                ],
+              ),
             ),
-          ),
-          
-          // 6. Feature Grid Title Skeleton
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: const [
-                SkeletonBox(width: 120, height: 24, borderRadius: 6),
-                SkeletonBox(width: 60, height: 14, borderRadius: 4),
-              ],
+
+            // 6. Feature Grid Title Skeleton
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: const [
+                  SkeletonBox(width: 120, height: 24, borderRadius: 6),
+                  SkeletonBox(width: 60, height: 14, borderRadius: 4),
+                ],
+              ),
             ),
-          ),
-          const SizedBox(height: 16),
-          // 7. Feature Grid Cards Skeleton
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(
-              children: const [
-                Expanded(child: SkeletonBox(height: 180, borderRadius: 20)),
-                SizedBox(width: 12),
-                Expanded(child: SkeletonBox(height: 180, borderRadius: 20)),
-              ],
+            const SizedBox(height: 16),
+            // 7. Feature Grid Cards Skeleton
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
+                children: const [
+                  Expanded(child: SkeletonBox(height: 180, borderRadius: 20)),
+                  SizedBox(width: 12),
+                  Expanded(child: SkeletonBox(height: 180, borderRadius: 20)),
+                ],
+              ),
             ),
-          ),
-        ],
-      ),
-    );
-  }
+          ],
+        ),
+      );
+    }
 
     return RefreshIndicator(
       onRefresh: () async {
@@ -598,7 +992,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
             sliver: SliverToBoxAdapter(
-              child: Text('Chủ đề học tập', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: context.textPrimary)),
+              child: Text('Chủ đề học tập',
+                  style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                      color: context.textPrimary)),
             ),
           ),
           const SliverPadding(padding: EdgeInsets.only(top: 12)),
@@ -630,35 +1028,91 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   // ═══ HEADER ═══
   Widget _buildHeader(bool isDark) {
-    final name = _currentUser?.displayName ?? _authService.currentUser?.displayName ?? 'User';
+    final name = _currentUser?.displayName ??
+        _authService.currentUser?.displayName ??
+        'User';
     final avatarUrl = _currentUser?.avatar;
     final isNetworkAvatar = avatarUrl != null && avatarUrl.startsWith('http');
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(16, MediaQuery.of(context).padding.top + 12, 16, 12),
+      padding: EdgeInsets.fromLTRB(
+          16, MediaQuery.of(context).padding.top + 12, 16, 12),
       child: Row(
         children: [
-          CircleAvatar(
+          VipAvatar(
+            avatar: avatarUrl,
+            displayName: name,
+            plan: _subscriptionService.effectivePlan,
             radius: 22,
-            backgroundColor: context.primaryColor.withOpacity(0.2),
-            backgroundImage: isNetworkAvatar ? NetworkImage(avatarUrl) : null,
-            child: isNetworkAvatar ? null : Text(name.isNotEmpty ? name[0].toUpperCase() : 'U',
-              style: TextStyle(fontWeight: FontWeight.bold, color: context.primaryColor, fontSize: 18)),
+            showBadge: false,
           ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Xin chào,', style: TextStyle(fontSize: 13, color: context.textSecondary)),
-                Text('$name 👋', style: TextStyle(fontWeight: FontWeight.bold, color: context.textPrimary, fontSize: 18)),
+                Text('Xin chào,',
+                    style:
+                        TextStyle(fontSize: 13, color: context.textSecondary)),
+                Row(
+                  children: [
+                    Flexible(
+                        child: Text('$name 👋',
+                            style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                color: context.textPrimary,
+                                fontSize: 18),
+                            overflow: TextOverflow.ellipsis)),
+                    if (_subscriptionService.effectivePlan !=
+                        SubscriptionService.planFree) ...[
+                      const SizedBox(width: 6),
+                      PlanBadge(plan: _subscriptionService.effectivePlan),
+                    ],
+                  ],
+                ),
               ],
             ),
           ),
-          
-          IconButton(
-            icon: Icon(Icons.notifications_outlined, color: context.textSecondary),
-            onPressed: () {},
+          Consumer<SystemConfigService>(
+            builder: (context, config, _) {
+              final unread = config.unreadNotificationCount;
+              return Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  IconButton(
+                    icon: Icon(Icons.notifications_outlined,
+                        color: context.textSecondary),
+                    onPressed: _showNotificationInboxSheet,
+                    tooltip: 'Hộp thư thông báo',
+                  ),
+                  if (unread > 0)
+                    Positioned(
+                      right: 6,
+                      top: 6,
+                      child: IgnorePointer(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 5, vertical: 1),
+                          decoration: BoxDecoration(
+                            color: Colors.redAccent,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          constraints: const BoxConstraints(minWidth: 16),
+                          child: Text(
+                            unread > 9 ? '9+' : '$unread',
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              );
+            },
           ),
         ],
       ),
@@ -668,7 +1122,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   // ═══ SMART SYNC BANNER ═══
   Widget _buildSyncBanner(bool isDark) {
     return Padding(
-      padding: EdgeInsets.fromLTRB(16, MediaQuery.of(context).padding.top + 8, 16, 0),
+      padding: EdgeInsets.fromLTRB(
+          16, MediaQuery.of(context).padding.top + 8, 16, 0),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         decoration: BoxDecoration(
@@ -679,7 +1134,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ),
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
-            color: isDark ? const Color(0xFF3B82F6).withOpacity(0.3) : const Color(0xFF3B82F6).withOpacity(0.2),
+            color: isDark
+                ? const Color(0xFF3B82F6).withOpacity(0.3)
+                : const Color(0xFF3B82F6).withOpacity(0.2),
           ),
           boxShadow: [
             BoxShadow(
@@ -692,12 +1149,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         child: Row(
           children: [
             Container(
-              width: 40, height: 40,
+              width: 40,
+              height: 40,
               decoration: BoxDecoration(
                 color: const Color(0xFF3B82F6).withOpacity(0.2),
                 shape: BoxShape.circle,
               ),
-              child: const Center(child: Text('⚡', style: TextStyle(fontSize: 20))),
+              child: const Center(
+                  child: Text('⚡', style: TextStyle(fontSize: 20))),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -717,7 +1176,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     'Bạn vừa học trên Web. Đồng bộ ngay?',
                     style: TextStyle(
                       fontSize: 12,
-                      color: isDark ? Colors.white70 : const Color(0xFF1E40AF).withOpacity(0.7),
+                      color: isDark
+                          ? Colors.white70
+                          : const Color(0xFF1E40AF).withOpacity(0.7),
                     ),
                   ),
                 ],
@@ -744,12 +1205,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               style: ElevatedButton.styleFrom(
                 backgroundColor: const Color(0xFF3B82F6),
                 foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10)),
                 elevation: 0,
                 minimumSize: Size.zero,
               ),
-              child: const Text('Đồng bộ', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+              child: const Text('Đồng bộ',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
             ),
           ],
         ),
@@ -760,7 +1224,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Widget _buildStatsCard(bool isDark) {
     String levelDisplay = 'A1';
     if (_currentUser != null) {
-      final score = LevelService.calculateEffectiveScore(_currentUser!.learnedWords, _memoryAccuracy);
+      final score = LevelService.calculateEffectiveScore(
+          _currentUser!.learnedWords, _memoryAccuracy);
       levelDisplay = LevelService.getLevelId(score).toUpperCase();
     }
 
@@ -769,17 +1234,27 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       decoration: BoxDecoration(
         color: isDark ? context.surfaceColor : Colors.white,
         borderRadius: BorderRadius.circular(20),
-        boxShadow: isDark ? null : [BoxShadow(color: Colors.black.withOpacity(0.06), blurRadius: 16, offset: const Offset(0, 4))],
+        boxShadow: isDark
+            ? null
+            : [
+                BoxShadow(
+                    color: Colors.black.withOpacity(0.06),
+                    blurRadius: 16,
+                    offset: const Offset(0, 4))
+              ],
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
         children: [
-          _buildStatItem('🔥', '${_currentUser?.currentStreak ?? 0}', 'Ngày streak'),
+          _buildStatItem(
+              '🔥', '${_currentUser?.currentStreak ?? 0}', 'Ngày streak'),
           Container(width: 1, height: 40, color: context.dividerColor),
           _buildStatItem('⭐', '${_currentUser?.totalXp ?? 0}', 'XP'),
           Container(width: 1, height: 40, color: context.dividerColor),
           GestureDetector(
-            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BadgesScreen())).then((_) => _loadBadgeStats()),
+            onTap: () => Navigator.push(context,
+                    MaterialPageRoute(builder: (_) => const BadgesScreen()))
+                .then((_) => _loadBadgeStats()),
             child: _buildStatItem('🏆', '$_badgeUnlockedCount', 'Huy hiệu'),
           ),
           Container(width: 1, height: 40, color: context.dividerColor),
@@ -794,9 +1269,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       children: [
         Text(emoji, style: const TextStyle(fontSize: 22)),
         const SizedBox(height: 4),
-        Text(value, style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: context.textPrimary)),
+        Text(value,
+            style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+                color: context.textPrimary)),
         const SizedBox(height: 2),
-        Text(label, style: TextStyle(fontSize: 11, color: context.textSecondary, fontWeight: FontWeight.w500)),
+        Text(label,
+            style: TextStyle(
+                fontSize: 11,
+                color: context.textSecondary,
+                fontWeight: FontWeight.w500)),
       ],
     );
   }
@@ -805,23 +1288,39 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Widget _buildDifficultWordsCard(bool isDark) {
     return GestureDetector(
       onTap: () {
-        Navigator.push(context, MaterialPageRoute(builder: (_) => const SavedWordsScreen()))
-            .then((_) { _loadDailyProgress(); }); // reload after returning
+        Navigator.push(context,
+                MaterialPageRoute(builder: (_) => const SavedWordsScreen()))
+            .then((_) {
+          _loadDailyProgress();
+        }); // reload after returning
       },
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         decoration: BoxDecoration(
           color: isDark ? const Color(0xFF3F2113) : const Color(0xFFFFF2E8),
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: isDark ? const Color(0xFF8C3E14) : const Color(0xFFFFD8C2), width: 1),
-          boxShadow: isDark ? null : [BoxShadow(color: Colors.orange.withOpacity(0.1), blurRadius: 8, offset: const Offset(0, 4))],
+          border: Border.all(
+              color: isDark ? const Color(0xFF8C3E14) : const Color(0xFFFFD8C2),
+              width: 1),
+          boxShadow: isDark
+              ? null
+              : [
+                  BoxShadow(
+                      color: Colors.orange.withOpacity(0.1),
+                      blurRadius: 8,
+                      offset: const Offset(0, 4))
+                ],
         ),
         child: Row(
           children: [
             Container(
-              width: 44, height: 44,
-              decoration: BoxDecoration(color: Colors.orange.shade100.withOpacity(isDark ? 0.2 : 1), shape: BoxShape.circle),
-              child: const Center(child: Text('🔥', style: TextStyle(fontSize: 22))),
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                  color: Colors.orange.shade100.withOpacity(isDark ? 0.2 : 1),
+                  shape: BoxShape.circle),
+              child: const Center(
+                  child: Text('🔥', style: TextStyle(fontSize: 22))),
             ),
             const SizedBox(width: 14),
             Expanded(
@@ -833,21 +1332,28 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       Text(
                         'Từ khó của bạn',
                         style: TextStyle(
-                          fontSize: 16, fontWeight: FontWeight.bold,
-                          color: isDark ? Colors.orange.shade300 : Colors.deepOrange.shade700,
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: isDark
+                              ? Colors.orange.shade300
+                              : Colors.deepOrange.shade700,
                         ),
                       ),
                       if (_difficultWordsCount > 0) ...[
                         const SizedBox(width: 8),
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 6, vertical: 2),
                           decoration: BoxDecoration(
                             color: Colors.deepOrange.shade600,
                             borderRadius: BorderRadius.circular(10),
                           ),
                           child: Text(
                             '$_difficultWordsCount',
-                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white),
+                            style: const TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.white),
                           ),
                         ),
                       ],
@@ -858,13 +1364,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     'Xem & ôn lại các từ bạn hay sai',
                     style: TextStyle(
                       fontSize: 13,
-                      color: isDark ? Colors.orange.shade100.withOpacity(0.7) : Colors.deepOrange.shade900.withOpacity(0.6),
+                      color: isDark
+                          ? Colors.orange.shade100.withOpacity(0.7)
+                          : Colors.deepOrange.shade900.withOpacity(0.6),
                     ),
                   ),
                 ],
               ),
             ),
-            Icon(Icons.chevron_right, color: isDark ? Colors.orange.shade300 : Colors.deepOrange.shade400),
+            Icon(Icons.chevron_right,
+                color: isDark
+                    ? Colors.orange.shade300
+                    : Colors.deepOrange.shade400),
           ],
         ),
       ),
@@ -876,15 +1387,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     // Goal data
     int dailyGoalWords = _currentUser?.dailyGoal ?? 15;
     // Migration: old minute-based values
-    if (dailyGoalWords == 10) dailyGoalWords = 15;
+    if (dailyGoalWords == 10)
+      dailyGoalWords = 15;
     else if (dailyGoalWords == 15) dailyGoalWords = 20;
 
     final reviewGoal = _dueWordsCount; // SM-2 driven, bắt buộc
-    final newGoal = dailyGoalWords;    // User-set goal
-    final reviewDone = _reviewedTodayCount.clamp(0, reviewGoal > 0 ? reviewGoal : 1);
+    final newGoal = dailyGoalWords; // User-set goal
+    final reviewDone =
+        _reviewedTodayCount.clamp(0, reviewGoal > 0 ? reviewGoal : 1);
     final newDone = _newLearnedTodayCount;
 
-    final reviewProgress = reviewGoal > 0 ? (reviewDone / reviewGoal).clamp(0.0, 1.0) : 0.0;
+    final reviewProgress =
+        reviewGoal > 0 ? (reviewDone / reviewGoal).clamp(0.0, 1.0) : 0.0;
     final newProgress = newGoal > 0 ? (newDone / newGoal).clamp(0.0, 1.0) : 0.0;
     final reviewComplete = reviewGoal == 0 || reviewDone >= reviewGoal;
     final newComplete = newDone >= newGoal;
@@ -893,7 +1407,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     // Overall percentage for motivation bar
     final totalGoal = reviewGoal + newGoal;
     final totalDone = reviewDone + newDone;
-    final overallPercent = totalGoal > 0 ? ((totalDone / totalGoal) * 100).round().clamp(0, 100) : 0;
+    final overallPercent = totalGoal > 0
+        ? ((totalDone / totalGoal) * 100).round().clamp(0, 100)
+        : 0;
 
     // Motivation text
     String motivationText;
@@ -920,13 +1436,34 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     VoidCallback ctaAction;
     if (_dueWordsCount > 0 && !reviewComplete) {
       ctaText = 'Ôn tập ngay';
-      ctaAction = () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DailyReviewScreen())).then((_) { _loadUser(); _loadTopics(); _loadDailyProgress(); _loadWeeklyStreak(); });
+      ctaAction = () => Navigator.push(context,
+                  MaterialPageRoute(builder: (_) => const DailyReviewScreen()))
+              .then((_) {
+            _loadUser();
+            _loadTopics();
+            _loadDailyProgress();
+            _loadWeeklyStreak();
+          });
     } else if (!newComplete) {
       ctaText = 'Học từ mới';
-      ctaAction = () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ExploreWordsScreen())).then((_) { _loadUser(); _loadTopics(); _loadDailyProgress(); _loadWeeklyStreak(); });
+      ctaAction = () => Navigator.push(context,
+                  MaterialPageRoute(builder: (_) => const ExploreWordsScreen()))
+              .then((_) {
+            _loadUser();
+            _loadTopics();
+            _loadDailyProgress();
+            _loadWeeklyStreak();
+          });
     } else {
       ctaText = 'Khám phá thêm';
-      ctaAction = () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ExploreWordsScreen())).then((_) { _loadUser(); _loadTopics(); _loadDailyProgress(); _loadWeeklyStreak(); });
+      ctaAction = () => Navigator.push(context,
+                  MaterialPageRoute(builder: (_) => const ExploreWordsScreen()))
+              .then((_) {
+            _loadUser();
+            _loadTopics();
+            _loadDailyProgress();
+            _loadWeeklyStreak();
+          });
     }
 
     return Container(
@@ -934,16 +1471,21 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       decoration: BoxDecoration(
         gradient: allComplete
             ? const LinearGradient(
-                begin: Alignment.topLeft, end: Alignment.bottomRight,
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
                 colors: [Color(0xFF4ADE80), Color(0xFF22D3EE)])
             : const LinearGradient(
-                begin: Alignment.topLeft, end: Alignment.bottomRight,
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
                 colors: [Color(0xFFEDE9FE), Color(0xFFDBEAFE)]),
         borderRadius: BorderRadius.circular(20),
-        boxShadow: [BoxShadow(
-          color: Colors.black.withOpacity(0.06),
-          blurRadius: 16, offset: const Offset(0, 6),
-        )],
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.06),
+            blurRadius: 16,
+            offset: const Offset(0, 6),
+          )
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -953,8 +1495,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             Text('🎯', style: const TextStyle(fontSize: 20)),
             const SizedBox(width: 8),
             Text('Mục tiêu hôm nay',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold,
-                color: allComplete ? Colors.white : const Color(0xFF1E293B))),
+                style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color:
+                        allComplete ? Colors.white : const Color(0xFF1E293B))),
           ]),
           const SizedBox(height: 18),
 
@@ -992,30 +1537,46 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             decoration: BoxDecoration(
-              color: allComplete ? Colors.white.withOpacity(0.2) : Colors.white.withOpacity(0.7),
+              color: allComplete
+                  ? Colors.white.withOpacity(0.2)
+                  : Colors.white.withOpacity(0.7),
               borderRadius: BorderRadius.circular(12),
             ),
             child: Row(children: [
               Container(
-                width: 36, height: 36,
+                width: 36,
+                height: 36,
                 decoration: BoxDecoration(
-                  color: allComplete ? Colors.white.withOpacity(0.3) : const Color(0xFFEDE9FE),
+                  color: allComplete
+                      ? Colors.white.withOpacity(0.3)
+                      : const Color(0xFFEDE9FE),
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: Center(child: Text('$overallPercent%',
-                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800,
-                    color: allComplete ? Colors.white : const Color(0xFF6366F1)))),
+                child: Center(
+                    child: Text('$overallPercent%',
+                        style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            color: allComplete
+                                ? Colors.white
+                                : const Color(0xFF6366F1)))),
               ),
               const SizedBox(width: 10),
-              Expanded(child: Column(
+              Expanded(
+                  child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text('$motivationText $motivationEmoji',
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600,
-                      color: allComplete ? Colors.white : const Color(0xFF1E293B))),
+                      style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: allComplete
+                              ? Colors.white
+                              : const Color(0xFF1E293B))),
                   if (!allComplete)
                     Text('Tiếp tục phát huy nhé!',
-                      style: TextStyle(fontSize: 11, color: Colors.grey.shade500)),
+                        style: TextStyle(
+                            fontSize: 11, color: Colors.grey.shade500)),
                 ],
               )),
             ]),
@@ -1023,17 +1584,24 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           const SizedBox(height: 14),
 
           // CTA Button
-          SizedBox(width: double.infinity,
+          SizedBox(
+            width: double.infinity,
             child: ElevatedButton.icon(
               onPressed: ctaAction,
-              icon: Icon(allComplete ? Icons.explore : Icons.play_circle_filled, size: 20),
-              label: Text(ctaText, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+              icon: Icon(allComplete ? Icons.explore : Icons.play_circle_filled,
+                  size: 20),
+              label: Text(ctaText,
+                  style: const TextStyle(
+                      fontWeight: FontWeight.bold, fontSize: 15)),
               style: ElevatedButton.styleFrom(
-                backgroundColor: allComplete ? Colors.white : const Color(0xFF6366F1),
-                foregroundColor: allComplete ? const Color(0xFF22C55E) : Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                elevation: 0),
+                  backgroundColor:
+                      allComplete ? Colors.white : const Color(0xFF6366F1),
+                  foregroundColor:
+                      allComplete ? const Color(0xFF22C55E) : Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16)),
+                  elevation: 0),
             ),
           ),
         ],
@@ -1060,30 +1628,53 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Container(
-          width: 36, height: 36,
+          width: 36,
+          height: 36,
           decoration: BoxDecoration(
             color: isDark ? Colors.white.withOpacity(0.15) : bgColor,
             borderRadius: BorderRadius.circular(10),
           ),
-          child: Center(child: Text(icon, style: const TextStyle(fontSize: 18))),
+          child:
+              Center(child: Text(icon, style: const TextStyle(fontSize: 18))),
         ),
         const SizedBox(width: 12),
-        Expanded(child: Column(
+        Expanded(
+            child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(children: [
-              Text(label, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: textColor)),
+              Text(label,
+                  style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: textColor)),
               const Spacer(),
               if (isComplete && total > 0)
-                Text('Hoàn thành ✔', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: isDark ? Colors.white : const Color(0xFF22C55E)))
+                Text('Hoàn thành ✔',
+                    style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: isDark ? Colors.white : const Color(0xFF22C55E)))
               else
-                RichText(text: TextSpan(children: [
-                  TextSpan(text: '$done', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: progressColor)),
-                  TextSpan(text: ' / $total từ', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: subtitleColor)),
+                RichText(
+                    text: TextSpan(children: [
+                  TextSpan(
+                      text: '$done',
+                      style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                          color: progressColor)),
+                  TextSpan(
+                      text: ' / $total từ',
+                      style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                          color: subtitleColor)),
                 ])),
             ]),
             const SizedBox(height: 2),
-            Text(subtitle, style: TextStyle(fontSize: 11, color: subtitleColor)),
+            Text(subtitle,
+                style: TextStyle(fontSize: 11, color: subtitleColor)),
             const SizedBox(height: 6),
             Row(children: [
               Expanded(
@@ -1092,14 +1683,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   child: LinearProgressIndicator(
                     value: progress,
                     minHeight: 6,
-                    backgroundColor: isDark ? Colors.white.withOpacity(0.15) : Colors.grey.shade200,
+                    backgroundColor: isDark
+                        ? Colors.white.withOpacity(0.15)
+                        : Colors.grey.shade200,
                     valueColor: AlwaysStoppedAnimation(progressColor),
                   ),
                 ),
               ),
               const SizedBox(width: 8),
               Text('${(progress * 100).round()}%',
-                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: subtitleColor)),
+                  style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: subtitleColor)),
             ]),
           ],
         )),
@@ -1120,11 +1716,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
         decoration: BoxDecoration(
           gradient: const LinearGradient(
-            begin: Alignment.centerLeft, end: Alignment.centerRight,
-            colors: [Color(0xFF86EFAC), Color(0xFF4ADE80)] // Lighter to darker green
-          ),
+              begin: Alignment.centerLeft,
+              end: Alignment.centerRight,
+              colors: [
+                Color(0xFF86EFAC),
+                Color(0xFF4ADE80)
+              ] // Lighter to darker green
+              ),
           borderRadius: BorderRadius.circular(24),
-          boxShadow: [BoxShadow(color: const Color(0xFF4ADE80).withOpacity(0.3), blurRadius: 12, offset: const Offset(0, 4))],
+          boxShadow: [
+            BoxShadow(
+                color: const Color(0xFF4ADE80).withOpacity(0.3),
+                blurRadius: 12,
+                offset: const Offset(0, 4))
+          ],
         ),
         child: Row(children: [
           // Simulated 3D Rocket with an emoji
@@ -1137,13 +1742,29 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             child: const Text('🚀', style: TextStyle(fontSize: 32)),
           ),
           const SizedBox(width: 16),
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('Học ngay', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Color(0xFF064E3B))), // Dark green text
-            const SizedBox(height: 4),
-            Text('Bắt đầu học và chinh phục\nmục tiêu của bạn!', style: TextStyle(fontSize: 13, color: const Color(0xFF064E3B).withOpacity(0.8), height: 1.3)),
-          ])),
-          Container(width: 48, height: 48, decoration: const BoxDecoration(color: Color(0xFF22C55E), shape: BoxShape.circle),
-            child: const Icon(Icons.arrow_forward, color: Colors.white, size: 24)),
+          Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                const Text('Học ngay',
+                    style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFF064E3B))), // Dark green text
+                const SizedBox(height: 4),
+                Text('Bắt đầu học và chinh phục\nmục tiêu của bạn!',
+                    style: TextStyle(
+                        fontSize: 13,
+                        color: const Color(0xFF064E3B).withOpacity(0.8),
+                        height: 1.3)),
+              ])),
+          Container(
+              width: 48,
+              height: 48,
+              decoration: const BoxDecoration(
+                  color: Color(0xFF22C55E), shape: BoxShape.circle),
+              child: const Icon(Icons.arrow_forward,
+                  color: Colors.white, size: 24)),
         ]),
       ),
     );
@@ -1153,38 +1774,97 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Widget _buildFeatureSection(bool isDark) {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [
-        Text('Khám phá', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: context.textPrimary)),
+        Text('Khám phá',
+            style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
+                color: context.textPrimary)),
         const Spacer(),
         GestureDetector(
           onTap: () {},
           child: Row(children: [
-            Text('Xem thêm', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: context.primaryColor)),
+            Text('Xem thêm',
+                style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: context.primaryColor)),
             Icon(Icons.chevron_right, color: context.primaryColor, size: 20),
           ]),
         ),
       ]),
       const SizedBox(height: 12),
       GridView.count(
-        crossAxisCount: 2, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
-        mainAxisSpacing: 12, crossAxisSpacing: 12, childAspectRatio: 1.1,
+        crossAxisCount: 2,
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        mainAxisSpacing: 12,
+        crossAxisSpacing: 12,
+        childAspectRatio: 1.1,
         children: [
-          _buildFeatureCard('📅', 'Ôn tập hàng ngày', 'Củng cố từ vựng đã học', const Color(0xFFF97316), isDark,
-            chipEmoji: '🎉', chipText: 'SM-2', chipColor: const Color(0xFFFFEDD5), chipTextColor: const Color(0xFFC2410C),
-            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DailyReviewScreen())).then((_) { _loadUser(); _loadTopics(); _loadWeeklyStreak(); })),
-          _buildFeatureCard('🌱', 'Khám phá từ mới', 'Học từ mới mỗi ngày', const Color(0xFF22C55E), isDark,
-            chipEmoji: '✅', chipText: 'Còn $_newWordsCount từ mới', chipColor: const Color(0xFFDCFCE7), chipTextColor: const Color(0xFF15803D),
-            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ExploreWordsScreen())).then((_) { _loadUser(); _loadTopics(); _loadWeeklyStreak(); })),
-          _buildFeatureCard('🏋️', 'Luyện tập tự do', 'Trắc nghiệm & điền từ', const Color(0xFF3B82F6), isDark,
-            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PracticeSetupScreen())).then((_) { _loadUser(); _loadTopics(); _loadWeeklyStreak(); })),
-          _buildFeatureCard('🤖', 'Chat AI', 'Luyện hội thoại tiếng Anh', const Color(0xFF8B5CF6), isDark,
-            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AiChatScreen()))),
+          _buildFeatureCard('📅', 'Ôn tập hàng ngày', 'Củng cố từ vựng đã học',
+              const Color(0xFFF97316), isDark,
+              chipEmoji: '🎉',
+              chipText: 'SM-2',
+              chipColor: const Color(0xFFFFEDD5),
+              chipTextColor: const Color(0xFFC2410C),
+              onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                          builder: (_) => const DailyReviewScreen())).then((_) {
+                    _loadUser();
+                    _loadTopics();
+                    _loadWeeklyStreak();
+                  })),
+          _buildFeatureCard('🌱', 'Khám phá từ mới', 'Học từ mới mỗi ngày',
+              const Color(0xFF22C55E), isDark,
+              chipEmoji: '✅',
+              chipText: 'Còn $_newWordsCount từ mới',
+              chipColor: const Color(0xFFDCFCE7),
+              chipTextColor: const Color(0xFF15803D),
+              onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) => const ExploreWordsScreen()))
+                      .then((_) {
+                    _loadUser();
+                    _loadTopics();
+                    _loadWeeklyStreak();
+                  })),
+          _buildFeatureCard('🏋️', 'Luyện tập tự do', 'Trắc nghiệm & điền từ',
+              const Color(0xFF3B82F6), isDark,
+              onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) => const PracticeSetupScreen()))
+                      .then((_) {
+                    _loadUser();
+                    _loadTopics();
+                    _loadWeeklyStreak();
+                  })),
+          _buildFeatureCard('🤖', 'Chat AI', 'Luyện hội thoại tiếng Anh',
+              const Color(0xFF8B5CF6), isDark, onTap: () async {
+            final allowed = await PaywallDialog.checkAccess(context,
+                feature: 'roleplay_chat',
+                userPlan: _subscriptionService.effectivePlan);
+            if (allowed && mounted)
+              Navigator.push(context,
+                  MaterialPageRoute(builder: (_) => const AiChatScreen()));
+          }),
         ],
       ),
     ]);
   }
 
-  Widget _buildFeatureCard(String emoji, String title, String sub, Color color, bool isDark, {
-    String? chipEmoji, String? chipText, Color? chipColor, Color? chipTextColor,
+  Widget _buildFeatureCard(
+    String emoji,
+    String title,
+    String sub,
+    Color color,
+    bool isDark, {
+    String? chipEmoji,
+    String? chipText,
+    Color? chipColor,
+    Color? chipTextColor,
     required VoidCallback onTap,
   }) {
     return GestureDetector(
@@ -1194,34 +1874,60 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         decoration: BoxDecoration(
           color: isDark ? context.surfaceColor : Colors.white,
           borderRadius: BorderRadius.circular(24),
-          boxShadow: isDark ? null : [BoxShadow(color: Colors.black.withOpacity(0.04), blurRadius: 10, offset: const Offset(0, 4))],
+          boxShadow: isDark
+              ? null
+              : [
+                  BoxShadow(
+                      color: Colors.black.withOpacity(0.04),
+                      blurRadius: 10,
+                      offset: const Offset(0, 4))
+                ],
         ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(emoji, style: const TextStyle(fontSize: 32)),
           const SizedBox(height: 10),
-          Text(title, style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: context.textPrimary)),
+          Text(title,
+              style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.bold,
+                  color: context.textPrimary)),
           const SizedBox(height: 2),
-          Text(sub, style: TextStyle(fontSize: 11, color: context.textSecondary), maxLines: 1, overflow: TextOverflow.ellipsis),
+          Text(sub,
+              style: TextStyle(fontSize: 11, color: context.textSecondary),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis),
           const Spacer(),
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               if (chipText != null && chipColor != null)
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(color: chipColor, borderRadius: BorderRadius.circular(12)),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                      color: chipColor,
+                      borderRadius: BorderRadius.circular(12)),
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    if (chipEmoji != null) ...[Text(chipEmoji, style: const TextStyle(fontSize: 10)), const SizedBox(width: 4)],
-                    Text(chipText, style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: chipTextColor)),
+                    if (chipEmoji != null) ...[
+                      Text(chipEmoji, style: const TextStyle(fontSize: 10)),
+                      const SizedBox(width: 4)
+                    ],
+                    Text(chipText,
+                        style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                            color: chipTextColor)),
                   ]),
                 )
               else
                 const Spacer(),
               if (chipText != null) const Spacer(),
               Container(
-                width: 28, height: 28,
+                width: 28,
+                height: 28,
                 decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-                child: const Icon(Icons.chevron_right, color: Colors.white, size: 18),
+                child: const Icon(Icons.chevron_right,
+                    color: Colors.white, size: 18),
               ),
             ],
           ),
@@ -1233,17 +1939,24 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   // ═══ STREAK CARD ═══
   Widget _buildStreakCard(bool isDark) {
     final now = DateTime.now();
-    
+
     final currentStreak = _currentUser?.currentStreak ?? 0;
     final longestStreak = _currentUser?.longestStreak ?? 0;
     final isBroken = currentStreak == 0 && longestStreak > 0;
-    
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
       decoration: BoxDecoration(
         color: isDark ? context.surfaceColor : Colors.white,
         borderRadius: BorderRadius.circular(24),
-        boxShadow: isDark ? null : [BoxShadow(color: Colors.black.withOpacity(0.04), blurRadius: 10, offset: const Offset(0, 4))],
+        boxShadow: isDark
+            ? null
+            : [
+                BoxShadow(
+                    color: Colors.black.withOpacity(0.04),
+                    blurRadius: 10,
+                    offset: const Offset(0, 4))
+              ],
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
@@ -1252,19 +1965,22 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  isBroken ? '💀 Streak đã reset!' : '🔥 Streak $currentStreak ngày', 
-                  style: TextStyle(
-                    fontSize: 16, 
-                    fontWeight: FontWeight.bold, 
-                    color: isBroken ? Colors.redAccent : context.textPrimary
-                  )
-                ),
+                    isBroken
+                        ? '💀 Streak đã reset!'
+                        : '🔥 Streak $currentStreak ngày',
+                    style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color:
+                            isBroken ? Colors.redAccent : context.textPrimary)),
                 if (isBroken)
                   Padding(
                     padding: const EdgeInsets.only(top: 2),
                     child: Text(
                       'Kỷ lục: $longestStreak ngày. Xây dựng lại nào!',
-                      style: TextStyle(fontSize: 12, color: Colors.redAccent.withOpacity(0.8)),
+                      style: TextStyle(
+                          fontSize: 12,
+                          color: Colors.redAccent.withOpacity(0.8)),
                     ),
                   ),
               ],
@@ -1273,81 +1989,105 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           GestureDetector(
             onTap: () {},
             child: Row(children: [
-              Text('Giữ vững chuỗi nhé!', style: TextStyle(fontSize: 13, color: context.textSecondary)),
+              Text('Giữ vững chuỗi nhé!',
+                  style: TextStyle(fontSize: 13, color: context.textSecondary)),
               Icon(Icons.chevron_right, color: context.textSecondary, size: 18),
             ]),
           ),
         ]),
         const SizedBox(height: 20),
-        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: List.generate(7, (i) {
-          final state = _weeklyStreak.length > i ? _weeklyStreak[i] : 0; // 0: future/today unstudied, 1: studied, 2: grace, 3: missed
-          final date = now.subtract(Duration(days: 5 - i));
-          final daysOfWeek = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
-          final dayStr = daysOfWeek[date.weekday % 7];
-          final isToday = i == 5;
+        Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: List.generate(7, (i) {
+              final state = _weeklyStreak.length > i
+                  ? _weeklyStreak[i]
+                  : 0; // 0: future/today unstudied, 1: studied, 2: grace, 3: missed
+              final date = now.subtract(Duration(days: 5 - i));
+              final daysOfWeek = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+              final dayStr = daysOfWeek[date.weekday % 7];
+              final isToday = i == 5;
 
-          Widget circleContent;
-          if (state == 1) {
-            circleContent = const Text('🔥', style: TextStyle(fontSize: 20));
-          } else if (state == 2) {
-            circleContent = const Text('😴', style: TextStyle(fontSize: 20));
-          } else if (state == 3) {
-            // Missed past day -> grey fire
-            circleContent = const Text('🔥', style: TextStyle(fontSize: 20));
-          } else {
-            // Future or today not yet studied
-            circleContent = const SizedBox.shrink();
-          }
+              Widget circleContent;
+              if (state == 1) {
+                circleContent =
+                    const Text('🔥', style: TextStyle(fontSize: 20));
+              } else if (state == 2) {
+                circleContent =
+                    const Text('😴', style: TextStyle(fontSize: 20));
+              } else if (state == 3) {
+                // Missed past day -> grey fire
+                circleContent =
+                    const Text('🔥', style: TextStyle(fontSize: 20));
+              } else {
+                // Future or today not yet studied
+                circleContent = const SizedBox.shrink();
+              }
 
-          Color circleColor;
-          if (state == 1) {
-            circleColor = const Color(0xFFFF6B35); // Orange
-          } else if (state == 2) {
-            circleColor = const Color(0xFF6C63FF); // Purple
-          } else if (state == 3) {
-            // Grey outline, transparent bg for missed day
-            circleColor = Colors.transparent;
-          } else {
-            circleColor = isDark ? Colors.grey.shade800 : const Color(0xFFF1F5F9);
-          }
+              Color circleColor;
+              if (state == 1) {
+                circleColor = const Color(0xFFFF6B35); // Orange
+              } else if (state == 2) {
+                circleColor = const Color(0xFF6C63FF); // Purple
+              } else if (state == 3) {
+                // Grey outline, transparent bg for missed day
+                circleColor = Colors.transparent;
+              } else {
+                circleColor =
+                    isDark ? Colors.grey.shade800 : const Color(0xFFF1F5F9);
+              }
 
-          return Column(children: [
-            ColorFiltered(
-              colorFilter: state == 3 
-                  ? const ColorFilter.matrix([
-                      0.33, 0.33, 0.33, 0, 0,
-                      0.33, 0.33, 0.33, 0, 0,
-                      0.33, 0.33, 0.33, 0, 0,
-                      0, 0, 0, 0.5, 0, // opacity 0.5
-                    ])
-                  : const ColorFilter.mode(Colors.transparent, BlendMode.dst),
-              child: Container(
-                width: 44, height: 44,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: state == 3 ? (isDark ? Colors.grey.shade900 : Colors.grey.shade200) : circleColor,
-                  border: isToday && state == 0 ? Border.all(color: const Color(0xFFFF6B35), width: 2) : 
-                          state == 3 ? Border.all(color: isDark ? Colors.grey.shade700 : Colors.grey.shade300, width: 1) : null,
+              return Column(children: [
+                ColorFiltered(
+                  colorFilter: state == 3
+                      ? const ColorFilter.matrix([
+                          0.33, 0.33, 0.33, 0, 0,
+                          0.33, 0.33, 0.33, 0, 0,
+                          0.33, 0.33, 0.33, 0, 0,
+                          0, 0, 0, 0.5, 0, // opacity 0.5
+                        ])
+                      : const ColorFilter.mode(
+                          Colors.transparent, BlendMode.dst),
+                  child: Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: state == 3
+                          ? (isDark
+                              ? Colors.grey.shade900
+                              : Colors.grey.shade200)
+                          : circleColor,
+                      border: isToday && state == 0
+                          ? Border.all(color: const Color(0xFFFF6B35), width: 2)
+                          : state == 3
+                              ? Border.all(
+                                  color: isDark
+                                      ? Colors.grey.shade700
+                                      : Colors.grey.shade300,
+                                  width: 1)
+                              : null,
+                    ),
+                    child: Center(child: circleContent),
+                  ),
                 ),
-                child: Center(child: circleContent),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(dayStr, style: TextStyle(
-              fontSize: 12, 
-              color: (isToday) ? const Color(0xFFFF6B35) : context.textSecondary, 
-              fontWeight: (isToday) ? FontWeight.bold : FontWeight.w500
-            )),
-          ]);
-        })),
+                const SizedBox(height: 8),
+                Text(dayStr,
+                    style: TextStyle(
+                        fontSize: 12,
+                        color: (isToday)
+                            ? const Color(0xFFFF6B35)
+                            : context.textSecondary,
+                        fontWeight:
+                            (isToday) ? FontWeight.bold : FontWeight.w500)),
+              ]);
+            })),
       ]),
     );
   }
 
-
   Future<void> _showTopicSelector(BuildContext context, String mode) async {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    
+
     Topic? selectedParent;
     List<Topic> displayTopics = _topics;
     bool isModalLoading = false;
@@ -1362,7 +2102,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             height: MediaQuery.of(context).size.height * 0.7,
             decoration: BoxDecoration(
               color: context.cardColor,
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+              borderRadius:
+                  const BorderRadius.vertical(top: Radius.circular(20)),
             ),
             child: Column(
               children: [
@@ -1370,13 +2111,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   padding: const EdgeInsets.all(AppConstants.paddingMedium),
                   decoration: BoxDecoration(
                     color: context.primaryColor.withOpacity(0.1),
-                    borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+                    borderRadius:
+                        const BorderRadius.vertical(top: Radius.circular(20)),
                   ),
                   child: Row(
                     children: [
                       if (selectedParent != null)
                         IconButton(
-                          icon: Icon(Icons.arrow_back, color: context.primaryColor),
+                          icon: Icon(Icons.arrow_back,
+                              color: context.primaryColor),
                           onPressed: () {
                             setModalState(() {
                               selectedParent = null;
@@ -1386,20 +2129,27 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         )
                       else
                         Icon(
-                          mode == 'flashcard' ? Icons.style :
-                          mode == 'quiz' ? Icons.quiz :
-                          mode == 'learn_new' ? Icons.auto_awesome :
-                          Icons.replay,
+                          mode == 'flashcard'
+                              ? Icons.style
+                              : mode == 'quiz'
+                                  ? Icons.quiz
+                                  : mode == 'learn_new'
+                                      ? Icons.auto_awesome
+                                      : Icons.replay,
                           color: context.primaryColor,
                         ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          selectedParent != null ? selectedParent!.name :
-                          mode == 'flashcard' ? 'Chọn chủ đề để học Flashcard' :
-                          mode == 'quiz' ? 'Chọn chủ đề Kiểm tra' :
-                          mode == 'learn_new' ? 'Chọn chủ đề để Học từ mới' :
-                          'Chọn chủ đề Ôn tập',
+                          selectedParent != null
+                              ? selectedParent!.name
+                              : mode == 'flashcard'
+                                  ? 'Chọn chủ đề để học Flashcard'
+                                  : mode == 'quiz'
+                                      ? 'Chọn chủ đề Kiểm tra'
+                                      : mode == 'learn_new'
+                                          ? 'Chọn chủ đề để Học từ mới'
+                                          : 'Chọn chủ đề Ôn tập',
                           style: TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.bold,
@@ -1420,28 +2170,40 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   child: isModalLoading
                       ? const Center(child: CircularProgressIndicator())
                       : ListView.builder(
-                          padding: const EdgeInsets.all(AppConstants.paddingMedium),
+                          padding:
+                              const EdgeInsets.all(AppConstants.paddingMedium),
                           itemCount: displayTopics.length,
                           itemBuilder: (context, index) {
                             final topicItem = displayTopics[index];
-                            final isDisabled = mode == 'review' && topicItem.learnedCount == 0 && topicItem.wordCount > 0;
-                            
+                            final isDisabled = mode == 'review' &&
+                                topicItem.learnedCount == 0 &&
+                                topicItem.wordCount > 0;
+
                             return Card(
                               color: context.surfaceColor,
                               elevation: isDark ? 0 : 2,
-                              margin: const EdgeInsets.only(bottom: AppConstants.paddingMedium),
+                              margin: const EdgeInsets.only(
+                                  bottom: AppConstants.paddingMedium),
                               child: ListTile(
                                 enabled: !isDisabled,
                                 leading: Icon(
                                   TopicIcons.get(topicItem.name),
                                   size: 32,
-                                  color: isDisabled ? (isDark ? Colors.grey[700] : Colors.grey) : context.primaryColor,
+                                  color: isDisabled
+                                      ? (isDark
+                                          ? Colors.grey[700]
+                                          : Colors.grey)
+                                      : context.primaryColor,
                                 ),
                                 title: Text(
                                   topicItem.name,
                                   style: TextStyle(
                                     fontWeight: FontWeight.bold,
-                                    color: isDisabled ? (isDark ? Colors.grey[700] : Colors.grey) : context.textPrimary,
+                                    color: isDisabled
+                                        ? (isDark
+                                            ? Colors.grey[700]
+                                            : Colors.grey)
+                                        : context.textPrimary,
                                   ),
                                 ),
                                 subtitle: Text(
@@ -1449,33 +2211,46 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                       ? '${topicItem.learnedCount} từ đã học'
                                       : '${topicItem.wordCount} từ',
                                   style: TextStyle(
-                                    color: isDisabled ? (isDark ? Colors.grey[700] : Colors.grey) : context.textSecondary,
+                                    color: isDisabled
+                                        ? (isDark
+                                            ? Colors.grey[700]
+                                            : Colors.grey)
+                                        : context.textSecondary,
                                   ),
                                 ),
                                 trailing: Icon(
                                   Icons.arrow_forward_ios,
-                                  color: isDisabled ? (isDark ? Colors.grey[700] : Colors.grey) : context.primaryColor,
+                                  color: isDisabled
+                                      ? (isDark
+                                          ? Colors.grey[700]
+                                          : Colors.grey)
+                                      : context.primaryColor,
                                   size: 16,
                                 ),
-                                onTap: isDisabled ? null : () async {
-                                  if (selectedParent == null) {
-                                    setModalState(() => isModalLoading = true);
-                                    final hasChildren = await _dbHelper.hasChildren(topicItem.id!);
-                                    if (hasChildren) {
-                                      final children = await _dbHelper.getChildTopics(topicItem.id!);
-                                      setModalState(() {
-                                        selectedParent = topicItem;
-                                        displayTopics = children;
-                                        isModalLoading = false;
-                                      });
-                                    } else {
-                                      Navigator.pop(context, topicItem);
-                                    }
-                                  } else {
-                                    // Already in child level
-                                    Navigator.pop(context, topicItem);
-                                  }
-                                },
+                                onTap: isDisabled
+                                    ? null
+                                    : () async {
+                                        if (selectedParent == null) {
+                                          setModalState(
+                                              () => isModalLoading = true);
+                                          final hasChildren = await _dbHelper
+                                              .hasChildren(topicItem.id!);
+                                          if (hasChildren) {
+                                            final children = await _dbHelper
+                                                .getChildTopics(topicItem.id!);
+                                            setModalState(() {
+                                              selectedParent = topicItem;
+                                              displayTopics = children;
+                                              isModalLoading = false;
+                                            });
+                                          } else {
+                                            Navigator.pop(context, topicItem);
+                                          }
+                                        } else {
+                                          // Already in child level
+                                          Navigator.pop(context, topicItem);
+                                        }
+                                      },
                               ),
                             );
                           },
@@ -1499,7 +2274,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       } else {
         screen = ReviewScreen(topic: topic);
       }
-      
+
       await Navigator.of(context).push(
         MaterialPageRoute(builder: (context) => screen),
       );
@@ -1517,36 +2292,73 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   static const _templatePresets = {
-    'info':        {'icon': Icons.info_outline_rounded,      'g': ['#3b82f6', '#6366f1']},
-    'warning':     {'icon': Icons.warning_amber_rounded,     'g': ['#f59e0b', '#ef4444']},
-    'success':     {'icon': Icons.check_circle_outline,      'g': ['#10b981', '#34d399']},
-    'reward':      {'icon': Icons.card_giftcard,             'g': ['#f6d365', '#fda085']},
-    'streak':      {'icon': Icons.local_fire_department,     'g': ['#f83600', '#f9d423']},
-    'update':      {'icon': Icons.system_update_alt,         'g': ['#11998e', '#38ef7d']},
-    'event':       {'icon': Icons.celebration,               'g': ['#6a11cb', '#2575fc']},
-    'promotion':   {'icon': Icons.campaign,                  'g': ['#ec4899', '#8b5cf6']},
-    'achievement': {'icon': Icons.emoji_events,              'g': ['#667eea', '#764ba2']},
+    'info': {
+      'icon': Icons.info_outline_rounded,
+      'g': ['#3b82f6', '#6366f1']
+    },
+    'warning': {
+      'icon': Icons.warning_amber_rounded,
+      'g': ['#f59e0b', '#ef4444']
+    },
+    'success': {
+      'icon': Icons.check_circle_outline,
+      'g': ['#10b981', '#34d399']
+    },
+    'reward': {
+      'icon': Icons.card_giftcard,
+      'g': ['#f6d365', '#fda085']
+    },
+    'streak': {
+      'icon': Icons.local_fire_department,
+      'g': ['#f83600', '#f9d423']
+    },
+    'update': {
+      'icon': Icons.system_update_alt,
+      'g': ['#11998e', '#38ef7d']
+    },
+    'event': {
+      'icon': Icons.celebration,
+      'g': ['#6a11cb', '#2575fc']
+    },
+    'promotion': {
+      'icon': Icons.campaign,
+      'g': ['#ec4899', '#8b5cf6']
+    },
+    'achievement': {
+      'icon': Icons.emoji_events,
+      'g': ['#667eea', '#764ba2']
+    },
   };
 
   List<Color> _getGradientColors(Map<String, dynamic> ann, bool isDark) {
     // Priority: custom gradient > template preset > fallback
     final gradKey = isDark ? 'darkBgGradient' : 'bgGradient';
     final custom = ann[gradKey] as List?;
-    if (custom != null && custom.length == 2 && custom[0].toString().isNotEmpty && custom[1].toString().isNotEmpty) {
+    if (custom != null &&
+        custom.length == 2 &&
+        custom[0].toString().isNotEmpty &&
+        custom[1].toString().isNotEmpty) {
       return [_parseHex(custom[0].toString()), _parseHex(custom[1].toString())];
     }
     // Fallback to bgGradient even in dark mode
     final bg = ann['bgGradient'] as List?;
-    if (bg != null && bg.length == 2 && bg[0].toString().isNotEmpty && bg[1].toString().isNotEmpty) {
+    if (bg != null &&
+        bg.length == 2 &&
+        bg[0].toString().isNotEmpty &&
+        bg[1].toString().isNotEmpty) {
       final colors = [_parseHex(bg[0].toString()), _parseHex(bg[1].toString())];
-      return isDark ? colors.map((c) => Color.lerp(c, Colors.black, 0.5)!).toList() : colors;
+      return isDark
+          ? colors.map((c) => Color.lerp(c, Colors.black, 0.5)!).toList()
+          : colors;
     }
     // Template preset
     final template = ann['template'] ?? ann['type'] ?? 'info';
     final preset = _templatePresets[template] ?? _templatePresets['info']!;
     final g = preset['g'] as List<String>;
     final colors = [_parseHex(g[0]), _parseHex(g[1])];
-    return isDark ? colors.map((c) => Color.lerp(c, Colors.black, 0.4)!).toList() : colors;
+    return isDark
+        ? colors.map((c) => Color.lerp(c, Colors.black, 0.4)!).toList()
+        : colors;
   }
 
   IconData _getTemplateIcon(Map<String, dynamic> ann) {
@@ -1555,10 +2367,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     return preset['icon'] as IconData;
   }
 
-  Widget _buildCtaButton(Map<String, dynamic> ann, List<Color> gradientColors, SystemConfigService config, {BuildContext? modalContext}) {
+  Widget _buildCtaButton(Map<String, dynamic> ann, List<Color> gradientColors,
+      SystemConfigService config,
+      {BuildContext? modalContext}) {
     final ctaText = ann['ctaText'] as String? ?? 'Xem chi tiết';
     final ctaStyle = ann['ctaStyle'] ?? 'primary';
-    final hasDeepLink = ann['deepLink'] != null && ann['deepLink'].toString().isNotEmpty;
+    final hasDeepLink =
+        ann['deepLink'] != null && ann['deepLink'].toString().isNotEmpty;
     if (!hasDeepLink && ann['ctaText'] == null) return const SizedBox.shrink();
 
     void onTap() async {
@@ -1579,11 +2394,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         } else if (link.startsWith('tab:')) {
           final tab = link.split(':')[1];
           int targetIndex = 0;
-          if (tab == 'vocabulary') targetIndex = 1;
-          else if (tab == 'dictionary') targetIndex = 2;
-          else if (tab == 'progress') targetIndex = 3;
+          if (tab == 'vocabulary')
+            targetIndex = 1;
+          else if (tab == 'dictionary')
+            targetIndex = 2;
+          else if (tab == 'progress')
+            targetIndex = 3;
           else if (tab == 'settings') targetIndex = 4;
-          
+
           setState(() {
             _selectedIndex = targetIndex;
           });
@@ -1596,7 +2414,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.only(top: 10),
-          child: Text(ctaText, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold, decoration: TextDecoration.underline, decorationColor: Colors.white70)),
+          child: Text(ctaText,
+              style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                  decoration: TextDecoration.underline,
+                  decorationColor: Colors.white70)),
         ),
       );
     }
@@ -1607,20 +2431,28 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         margin: const EdgeInsets.only(top: 12),
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
         decoration: BoxDecoration(
-          color: ctaStyle == 'primary' ? Colors.white : Colors.white.withOpacity(0.2),
+          color: ctaStyle == 'primary'
+              ? Colors.white
+              : Colors.white.withOpacity(0.2),
           borderRadius: BorderRadius.circular(20),
-          border: ctaStyle == 'secondary' ? Border.all(color: Colors.white54) : null,
+          border: ctaStyle == 'secondary'
+              ? Border.all(color: Colors.white54)
+              : null,
         ),
-        child: Text(ctaText, style: TextStyle(
-          color: ctaStyle == 'primary' ? gradientColors[0] : Colors.white,
-          fontSize: 12, fontWeight: FontWeight.bold,
-        )),
+        child: Text(ctaText,
+            style: TextStyle(
+              color: ctaStyle == 'primary' ? gradientColors[0] : Colors.white,
+              fontSize: 12,
+              fontWeight: FontWeight.bold,
+            )),
       ),
     );
   }
 
   /// ✅ Build Announcement Banner (inline on Home)
-  Widget _buildAnnouncementBanner(Map<String, dynamic> ann, bool isDark, SystemConfigService config, {bool isFirst = false}) {
+  Widget _buildAnnouncementBanner(
+      Map<String, dynamic> ann, bool isDark, SystemConfigService config,
+      {bool isFirst = false}) {
     final gradientColors = _getGradientColors(ann, isDark);
     final iconData = _getTemplateIcon(ann);
     final isDismissible = ann['isDismissible'] ?? true;
@@ -1635,10 +2467,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: gradientColors,
-          begin: Alignment.topLeft, end: Alignment.bottomRight,
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.circular(16),
-        boxShadow: [BoxShadow(color: gradientColors[0].withOpacity(0.3), blurRadius: 12, offset: const Offset(0, 4))],
+        boxShadow: [
+          BoxShadow(
+              color: gradientColors[0].withOpacity(0.3),
+              blurRadius: 12,
+              offset: const Offset(0, 4))
+        ],
       ),
       child: Stack(
         children: [
@@ -1649,7 +2487,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               children: [
                 Container(
                   padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(color: Colors.white.withOpacity(0.2), shape: BoxShape.circle),
+                  decoration: BoxDecoration(
+                      color: Colors.white.withOpacity(0.2),
+                      shape: BoxShape.circle),
                   child: Icon(iconData, color: Colors.white, size: 22),
                 ),
                 const SizedBox(width: 12),
@@ -1660,17 +2500,35 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       if (badge != null)
                         Container(
                           margin: const EdgeInsets.only(bottom: 4),
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                          decoration: BoxDecoration(color: Colors.white.withOpacity(0.25), borderRadius: BorderRadius.circular(10)),
-                          child: Text(badge, style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold)),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 2),
+                          decoration: BoxDecoration(
+                              color: Colors.white.withOpacity(0.25),
+                              borderRadius: BorderRadius.circular(10)),
+                          child: Text(badge,
+                              style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.bold)),
                         ),
-                      Text(ann['title'] ?? '', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),
+                      Text(ann['title'] ?? '',
+                          style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 15)),
                       if (subtitle != null) ...[
                         const SizedBox(height: 2),
-                        Text(subtitle, style: TextStyle(color: Colors.white.withOpacity(0.8), fontSize: 12)),
+                        Text(subtitle,
+                            style: TextStyle(
+                                color: Colors.white.withOpacity(0.8),
+                                fontSize: 12)),
                       ],
                       const SizedBox(height: 4),
-                      Text(ann['message'] ?? '', style: TextStyle(color: Colors.white.withOpacity(0.85), fontSize: 13, height: 1.4)),
+                      Text(ann['message'] ?? '',
+                          style: TextStyle(
+                              color: Colors.white.withOpacity(0.85),
+                              fontSize: 13,
+                              height: 1.4)),
                       _buildCtaButton(ann, gradientColors, config),
                     ],
                   ),
@@ -1679,8 +2537,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   const SizedBox(width: 8),
                   ClipRRect(
                     borderRadius: BorderRadius.circular(12),
-                    child: Image.network(illustrationUrl, width: 64, height: 64, fit: BoxFit.contain,
-                      errorBuilder: (_, __, ___) => const SizedBox.shrink()),
+                    child: Image.network(illustrationUrl,
+                        width: 64,
+                        height: 64,
+                        fit: BoxFit.contain,
+                        errorBuilder: (_, __, ___) => const SizedBox.shrink()),
                   ),
                 ],
               ],
@@ -1688,13 +2549,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ),
           if (isDismissible)
             Positioned(
-              top: 6, right: 6,
+              top: 6,
+              right: 6,
               child: GestureDetector(
                 onTap: () => config.dismissAnnouncement(ann['id'] ?? ''),
                 child: Container(
                   padding: const EdgeInsets.all(4),
-                  decoration: BoxDecoration(color: Colors.black.withOpacity(0.15), shape: BoxShape.circle),
-                  child: const Icon(Icons.close, color: Colors.white70, size: 14),
+                  decoration: BoxDecoration(
+                      color: Colors.black.withOpacity(0.15),
+                      shape: BoxShape.circle),
+                  child:
+                      const Icon(Icons.close, color: Colors.white70, size: 14),
                 ),
               ),
             ),
@@ -1704,7 +2569,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   /// ✅ Show Announcement as Fullscreen Popup
-  Future<void> _showAnnouncementPopup(Map<String, dynamic> ann, bool isDark, SystemConfigService config) async {
+  Future<void> _showAnnouncementPopup(
+      Map<String, dynamic> ann, bool isDark, SystemConfigService config) async {
     config.dismissAnnouncement(ann['id'] ?? '');
     final gradientColors = _getGradientColors(ann, isDark);
     final iconData = _getTemplateIcon(ann);
@@ -1721,15 +2587,25 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       transitionDuration: const Duration(milliseconds: 350),
       transitionBuilder: (ctx, a1, a2, child) => FadeTransition(
         opacity: a1,
-        child: ScaleTransition(scale: CurvedAnimation(parent: a1, curve: Curves.easeOutBack), child: child),
+        child: ScaleTransition(
+            scale: CurvedAnimation(parent: a1, curve: Curves.easeOutBack),
+            child: child),
       ),
       pageBuilder: (ctx, _, __) => Center(
         child: Container(
           margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 60),
           decoration: BoxDecoration(
-            gradient: LinearGradient(colors: gradientColors, begin: Alignment.topLeft, end: Alignment.bottomRight),
+            gradient: LinearGradient(
+                colors: gradientColors,
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight),
             borderRadius: BorderRadius.circular(28),
-            boxShadow: [BoxShadow(color: gradientColors[0].withOpacity(0.5), blurRadius: 40, offset: const Offset(0, 16))],
+            boxShadow: [
+              BoxShadow(
+                  color: gradientColors[0].withOpacity(0.5),
+                  blurRadius: 40,
+                  offset: const Offset(0, 16))
+            ],
           ),
           child: Material(
             color: Colors.transparent,
@@ -1738,25 +2614,50 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               child: Stack(
                 children: [
                   // Decorative circles
-                  Positioned(top: -40, right: -40, child: Container(width: 140, height: 140, decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withOpacity(0.08)))),
-                  Positioned(bottom: -30, left: -30, child: Container(width: 100, height: 100, decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withOpacity(0.06)))),
+                  Positioned(
+                      top: -40,
+                      right: -40,
+                      child: Container(
+                          width: 140,
+                          height: 140,
+                          decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: Colors.white.withOpacity(0.08)))),
+                  Positioned(
+                      bottom: -30,
+                      left: -30,
+                      child: Container(
+                          width: 100,
+                          height: 100,
+                          decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: Colors.white.withOpacity(0.06)))),
                   // Content
                   Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 36),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 28, vertical: 36),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        if (illustrationUrl != null && illustrationUrl.isNotEmpty)
+                        if (illustrationUrl != null &&
+                            illustrationUrl.isNotEmpty)
                           Padding(
                             padding: const EdgeInsets.only(bottom: 20),
                             child: ClipRRect(
                               borderRadius: BorderRadius.circular(20),
-                              child: Image.network(illustrationUrl, width: 140, height: 140, fit: BoxFit.contain,
-                                errorBuilder: (_, __, ___) => Container(
-                                  padding: const EdgeInsets.all(20),
-                                  decoration: BoxDecoration(color: Colors.white.withOpacity(0.15), shape: BoxShape.circle),
-                                  child: Icon(iconData, color: Colors.white, size: 52),
-                                )),
+                              child: Image.network(illustrationUrl,
+                                  width: 140,
+                                  height: 140,
+                                  fit: BoxFit.contain,
+                                  errorBuilder: (_, __, ___) => Container(
+                                        padding: const EdgeInsets.all(20),
+                                        decoration: BoxDecoration(
+                                            color:
+                                                Colors.white.withOpacity(0.15),
+                                            shape: BoxShape.circle),
+                                        child: Icon(iconData,
+                                            color: Colors.white, size: 52),
+                                      )),
                             ),
                           )
                         else
@@ -1764,41 +2665,71 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                             padding: const EdgeInsets.only(bottom: 20),
                             child: Container(
                               padding: const EdgeInsets.all(20),
-                              decoration: BoxDecoration(color: Colors.white.withOpacity(0.15), shape: BoxShape.circle),
-                              child: Icon(iconData, color: Colors.white, size: 52),
+                              decoration: BoxDecoration(
+                                  color: Colors.white.withOpacity(0.15),
+                                  shape: BoxShape.circle),
+                              child:
+                                  Icon(iconData, color: Colors.white, size: 52),
                             ),
                           ),
                         if (badge != null)
                           Container(
                             margin: const EdgeInsets.only(bottom: 12),
-                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
-                            decoration: BoxDecoration(color: Colors.white.withOpacity(0.2), borderRadius: BorderRadius.circular(16)),
-                            child: Text(badge, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold)),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 16, vertical: 5),
+                            decoration: BoxDecoration(
+                                color: Colors.white.withOpacity(0.2),
+                                borderRadius: BorderRadius.circular(16)),
+                            child: Text(badge,
+                                style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.bold)),
                           ),
-                        Text(ann['title'] ?? '', textAlign: TextAlign.center,
-                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 24)),
+                        Text(ann['title'] ?? '',
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 24)),
                         if (subtitle != null) ...[
                           const SizedBox(height: 6),
-                          Text(subtitle, textAlign: TextAlign.center, style: TextStyle(color: Colors.white.withOpacity(0.85), fontSize: 15)),
+                          Text(subtitle,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                  color: Colors.white.withOpacity(0.85),
+                                  fontSize: 15)),
                         ],
                         const SizedBox(height: 14),
-                        Text(ann['message'] ?? '', textAlign: TextAlign.center,
-                          style: TextStyle(color: Colors.white.withOpacity(0.8), fontSize: 15, height: 1.6)),
+                        Text(ann['message'] ?? '',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                                color: Colors.white.withOpacity(0.8),
+                                fontSize: 15,
+                                height: 1.6)),
                         const SizedBox(height: 20),
                         // Full-width CTA
                         if (ann['deepLink'] != null || ann['ctaText'] != null)
                           SizedBox(
                             width: double.infinity,
-                            child: _buildCtaButton(ann, gradientColors, config, modalContext: ctx),
+                            child: _buildCtaButton(ann, gradientColors, config,
+                                modalContext: ctx),
                           ),
                         if (isDismissible) ...[
                           const SizedBox(height: 20),
                           GestureDetector(
                             onTap: () => Navigator.of(ctx).pop(),
                             child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
-                              decoration: BoxDecoration(color: Colors.white.withOpacity(0.1), borderRadius: BorderRadius.circular(20)),
-                              child: const Text('Đóng', style: TextStyle(color: Colors.white70, fontSize: 14, fontWeight: FontWeight.w500)),
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 24, vertical: 10),
+                              decoration: BoxDecoration(
+                                  color: Colors.white.withOpacity(0.1),
+                                  borderRadius: BorderRadius.circular(20)),
+                              child: const Text('Đóng',
+                                  style: TextStyle(
+                                      color: Colors.white70,
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w500)),
                             ),
                           ),
                         ],
@@ -1815,7 +2746,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   /// ✅ Show Announcement as Bottom Sheet (Premium)
-  Future<void> _showAnnouncementBottomSheet(Map<String, dynamic> ann, bool isDark, SystemConfigService config) async {
+  Future<void> _showAnnouncementBottomSheet(
+      Map<String, dynamic> ann, bool isDark, SystemConfigService config) async {
     config.dismissAnnouncement(ann['id'] ?? '');
     final gradientColors = _getGradientColors(ann, isDark);
     final iconData = _getTemplateIcon(ann);
@@ -1831,19 +2763,44 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       enableDrag: isDismissible,
       backgroundColor: Colors.transparent,
       builder: (ctx) => Container(
-        constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.65),
+        constraints:
+            BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.65),
         decoration: BoxDecoration(
-          gradient: LinearGradient(colors: gradientColors, begin: Alignment.topCenter, end: Alignment.bottomCenter),
+          gradient: LinearGradient(
+              colors: gradientColors,
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter),
           borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-          boxShadow: [BoxShadow(color: gradientColors[0].withOpacity(0.3), blurRadius: 20, offset: const Offset(0, -8))],
+          boxShadow: [
+            BoxShadow(
+                color: gradientColors[0].withOpacity(0.3),
+                blurRadius: 20,
+                offset: const Offset(0, -8))
+          ],
         ),
         child: ClipRRect(
           borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
           child: Stack(
             children: [
               // Decorative circles
-              Positioned(top: -30, right: -20, child: Container(width: 120, height: 120, decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withOpacity(0.06)))),
-              Positioned(bottom: -20, left: -20, child: Container(width: 80, height: 80, decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withOpacity(0.05)))),
+              Positioned(
+                  top: -30,
+                  right: -20,
+                  child: Container(
+                      width: 120,
+                      height: 120,
+                      decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: Colors.white.withOpacity(0.06)))),
+              Positioned(
+                  bottom: -20,
+                  left: -20,
+                  child: Container(
+                      width: 80,
+                      height: 80,
+                      decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: Colors.white.withOpacity(0.05)))),
               SafeArea(
                 top: false,
                 child: Padding(
@@ -1852,7 +2809,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       // Handle bar
-                      Container(width: 40, height: 5, decoration: BoxDecoration(color: Colors.white38, borderRadius: BorderRadius.circular(3))),
+                      Container(
+                          width: 40,
+                          height: 5,
+                          decoration: BoxDecoration(
+                              color: Colors.white38,
+                              borderRadius: BorderRadius.circular(3))),
                       const SizedBox(height: 20),
                       // Illustration on top if available
                       if (illustrationUrl != null && illustrationUrl.isNotEmpty)
@@ -1860,12 +2822,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                           padding: const EdgeInsets.only(bottom: 16),
                           child: ClipRRect(
                             borderRadius: BorderRadius.circular(16),
-                            child: Image.network(illustrationUrl, width: double.infinity, height: 120, fit: BoxFit.contain,
-                              errorBuilder: (_, __, ___) => Container(
-                                padding: const EdgeInsets.all(16),
-                                decoration: BoxDecoration(color: Colors.white.withOpacity(0.12), shape: BoxShape.circle),
-                                child: Icon(iconData, color: Colors.white, size: 40),
-                              )),
+                            child: Image.network(illustrationUrl,
+                                width: double.infinity,
+                                height: 120,
+                                fit: BoxFit.contain,
+                                errorBuilder: (_, __, ___) => Container(
+                                      padding: const EdgeInsets.all(16),
+                                      decoration: BoxDecoration(
+                                          color: Colors.white.withOpacity(0.12),
+                                          shape: BoxShape.circle),
+                                      child: Icon(iconData,
+                                          color: Colors.white, size: 40),
+                                    )),
                           ),
                         )
                       else
@@ -1873,38 +2841,70 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                           padding: const EdgeInsets.only(bottom: 16),
                           child: Container(
                             padding: const EdgeInsets.all(16),
-                            decoration: BoxDecoration(color: Colors.white.withOpacity(0.12), shape: BoxShape.circle),
-                            child: Icon(iconData, color: Colors.white, size: 40),
+                            decoration: BoxDecoration(
+                                color: Colors.white.withOpacity(0.12),
+                                shape: BoxShape.circle),
+                            child:
+                                Icon(iconData, color: Colors.white, size: 40),
                           ),
                         ),
                       if (badge != null)
                         Container(
                           margin: const EdgeInsets.only(bottom: 10),
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-                          decoration: BoxDecoration(color: Colors.white.withOpacity(0.2), borderRadius: BorderRadius.circular(14)),
-                          child: Text(badge, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 4),
+                          decoration: BoxDecoration(
+                              color: Colors.white.withOpacity(0.2),
+                              borderRadius: BorderRadius.circular(14)),
+                          child: Text(badge,
+                              style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold)),
                         ),
-                      Text(ann['title'] ?? '', textAlign: TextAlign.center,
-                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 22)),
+                      Text(ann['title'] ?? '',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 22)),
                       if (subtitle != null) ...[
                         const SizedBox(height: 4),
-                        Text(subtitle, textAlign: TextAlign.center, style: TextStyle(color: Colors.white.withOpacity(0.85), fontSize: 14)),
+                        Text(subtitle,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                                color: Colors.white.withOpacity(0.85),
+                                fontSize: 14)),
                       ],
                       const SizedBox(height: 12),
-                      Text(ann['message'] ?? '', textAlign: TextAlign.center,
-                        style: TextStyle(color: Colors.white.withOpacity(0.8), fontSize: 15, height: 1.6)),
+                      Text(ann['message'] ?? '',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                              color: Colors.white.withOpacity(0.8),
+                              fontSize: 15,
+                              height: 1.6)),
                       const SizedBox(height: 20),
                       // Full-width CTA
                       if (ann['deepLink'] != null || ann['ctaText'] != null)
-                        SizedBox(width: double.infinity, child: _buildCtaButton(ann, gradientColors, config, modalContext: ctx)),
+                        SizedBox(
+                            width: double.infinity,
+                            child: _buildCtaButton(ann, gradientColors, config,
+                                modalContext: ctx)),
                       if (isDismissible) ...[
                         const SizedBox(height: 14),
                         GestureDetector(
                           onTap: () => Navigator.of(ctx).pop(),
                           child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
-                            decoration: BoxDecoration(color: Colors.white.withOpacity(0.1), borderRadius: BorderRadius.circular(20)),
-                            child: const Text('Đóng', style: TextStyle(color: Colors.white70, fontSize: 14, fontWeight: FontWeight.w500)),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 24, vertical: 10),
+                            decoration: BoxDecoration(
+                                color: Colors.white.withOpacity(0.1),
+                                borderRadius: BorderRadius.circular(20)),
+                            child: const Text('Đóng',
+                                style: TextStyle(
+                                    color: Colors.white70,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w500)),
                           ),
                         ),
                       ],
@@ -1919,10 +2919,435 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
+  void _showNotificationInboxSheet() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: isDark ? const Color(0xFF131B35) : Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      builder: (ctx) {
+        return DraggableScrollableSheet(
+          expand: false,
+          initialChildSize: 0.62,
+          maxChildSize: 0.88,
+          minChildSize: 0.42,
+          builder: (_, scrollController) {
+            return Consumer<SystemConfigService>(
+              builder: (context, config, _) {
+                final items = config.inboxNotifications;
+                final unread = config.unreadNotificationCount;
+                return Column(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.fromLTRB(20, 12, 16, 14),
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: isDark
+                              ? [
+                                  const Color(0xFF3B82F6).withOpacity(0.18),
+                                  const Color(0xFF8B5CF6).withOpacity(0.16),
+                                ]
+                              : [
+                                  const Color(0xFF3B82F6).withOpacity(0.08),
+                                  const Color(0xFF8B5CF6).withOpacity(0.08),
+                                ],
+                        ),
+                      ),
+                      child: Column(
+                        children: [
+                          Container(
+                            width: 40,
+                            height: 4,
+                            decoration: BoxDecoration(
+                              color: Colors.grey.withOpacity(0.35),
+                              borderRadius: BorderRadius.circular(2),
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Row(
+                                children: [
+                                  Container(
+                                    width: 34,
+                                    height: 34,
+                                    decoration: BoxDecoration(
+                                      gradient: const LinearGradient(
+                                        colors: [Color(0xFF3B82F6), Color(0xFF8B5CF6)],
+                                      ),
+                                      borderRadius: BorderRadius.circular(11),
+                                    ),
+                                    child: const Icon(
+                                      Icons.notifications_active_rounded,
+                                      color: Colors.white,
+                                      size: 18,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  const Text(
+                                    'Hộp thư thông báo',
+                                    style: TextStyle(
+                                      fontSize: 17.5,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                  if (unread > 0) ...[
+                                    const SizedBox(width: 8),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 8, vertical: 3),
+                                      decoration: BoxDecoration(
+                                        color: Colors.redAccent.withOpacity(0.15),
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      child: Text(
+                                        '$unread mới',
+                                        style: const TextStyle(
+                                          color: Colors.redAccent,
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                              if (unread > 0)
+                                TextButton.icon(
+                                  onPressed: () =>
+                                      config.markAllNotificationsRead(),
+                                  icon: const Icon(Icons.done_all_rounded, size: 16),
+                                  label: const Text('Đọc tất cả',
+                                      style: TextStyle(fontWeight: FontWeight.bold)),
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Divider(height: 1),
+                    Expanded(
+                      child: items.isEmpty
+                          ? Center(
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Container(
+                                    width: 64,
+                                    height: 64,
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFF6366F1).withOpacity(0.1),
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: const Icon(
+                                        Icons.notifications_none_rounded,
+                                        size: 34,
+                                        color: Color(0xFF6366F1)),
+                                  ),
+                                  const SizedBox(height: 12),
+                                  Text(
+                                    'Bạn chưa có thông báo nào',
+                                    style: TextStyle(
+                                        color: Colors.grey.shade500,
+                                        fontWeight: FontWeight.w600,
+                                        fontSize: 14),
+                                  ),
+                                ],
+                              ),
+                            )
+                          : ListView.separated(
+                              controller: scrollController,
+                              padding: const EdgeInsets.all(16),
+                              itemCount: items.length,
+                              separatorBuilder: (_, __) =>
+                                  const SizedBox(height: 10),
+                              itemBuilder: (_, index) {
+                                final item = items[index];
+                                final isRead = item['isRead'] == true;
+                                final title =
+                                    item['title']?.toString() ?? 'Thông báo EngVoca';
+                                final body = item['message']?.toString() ??
+                                    item['body']?.toString() ??
+                                    '';
+                                final deepLink = item['deepLink']?.toString();
+                                return InkWell(
+                                  borderRadius: BorderRadius.circular(18),
+                                  onTap: () async {
+                                    await config.markNotificationRead(item);
+                                    if (!ctx.mounted) return;
+                                    Navigator.pop(ctx);
+                                    if (deepLink != null &&
+                                        deepLink.isNotEmpty) {
+                                      if (deepLink.startsWith('http')) {
+                                        final url = Uri.parse(deepLink);
+                                        try {
+                                          await launchUrl(url,
+                                              mode: LaunchMode
+                                                  .externalApplication);
+                                        } catch (_) {}
+                                      } else if (deepLink.startsWith('tab:')) {
+                                        final tab = deepLink.split(':')[1];
+                                        int targetIndex = 0;
+                                        if (tab == 'vocabulary')
+                                          targetIndex = 1;
+                                        else if (tab == 'dictionary')
+                                          targetIndex = 2;
+                                        else if (tab == 'progress')
+                                          targetIndex = 3;
+                                        else if (tab == 'settings')
+                                          targetIndex = 4;
+                                        if (mounted) {
+                                          setState(() =>
+                                              _selectedIndex = targetIndex);
+                                        }
+                                      }
+                                    } else {
+                                      await showDialog<void>(
+                                        context: this.context,
+                                        builder: (dCtx) => Dialog(
+                                          shape: RoundedRectangleBorder(
+                                              borderRadius:
+                                                  BorderRadius.circular(26)),
+                                          backgroundColor: isDark
+                                              ? const Color(0xFF131B35)
+                                              : Colors.white,
+                                          clipBehavior: Clip.antiAlias,
+                                          child: Column(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Container(
+                                                width: double.infinity,
+                                                padding:
+                                                    const EdgeInsets.fromLTRB(
+                                                        20, 18, 12, 18),
+                                                decoration: const BoxDecoration(
+                                                  gradient: LinearGradient(
+                                                    colors: [
+                                                      Color(0xFF3B82F6),
+                                                      Color(0xFF6366F1),
+                                                      Color(0xFF8B5CF6),
+                                                    ],
+                                                  ),
+                                                ),
+                                                child: Row(
+                                                  children: [
+                                                    Container(
+                                                      padding:
+                                                          const EdgeInsets.all(
+                                                              10),
+                                                      decoration: BoxDecoration(
+                                                        color: Colors.white
+                                                            .withOpacity(0.2),
+                                                        borderRadius:
+                                                            BorderRadius
+                                                                .circular(14),
+                                                      ),
+                                                      child: const Icon(
+                                                          Icons.campaign_rounded,
+                                                          color: Colors.white,
+                                                          size: 22),
+                                                    ),
+                                                    const SizedBox(width: 12),
+                                                    Expanded(
+                                                      child: Text(
+                                                        title,
+                                                        style: const TextStyle(
+                                                          color: Colors.white,
+                                                          fontSize: 17,
+                                                          fontWeight:
+                                                              FontWeight.w800,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                    IconButton(
+                                                      onPressed: () =>
+                                                          Navigator.pop(dCtx),
+                                                      icon: const Icon(
+                                                          Icons.close_rounded,
+                                                          color: Colors.white),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                              Padding(
+                                                padding:
+                                                    const EdgeInsets.all(20),
+                                                child: Column(
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment.stretch,
+                                                  children: [
+                                                    Text(
+                                                      body.isEmpty
+                                                          ? 'Thông báo từ EngVoca.'
+                                                          : body,
+                                                      style: TextStyle(
+                                                        fontSize: 14,
+                                                        height: 1.5,
+                                                        color: isDark
+                                                            ? Colors
+                                                                .grey.shade200
+                                                            : const Color(
+                                                                0xFF334155),
+                                                      ),
+                                                    ),
+                                                    const SizedBox(height: 18),
+                                                    ElevatedButton(
+                                                      onPressed: () =>
+                                                          Navigator.pop(dCtx),
+                                                      style: ElevatedButton
+                                                          .styleFrom(
+                                                        backgroundColor:
+                                                            const Color(
+                                                                0xFF6366F1),
+                                                        foregroundColor:
+                                                            Colors.white,
+                                                        padding:
+                                                            const EdgeInsets
+                                                                .symmetric(
+                                                                vertical: 12),
+                                                        shape:
+                                                            RoundedRectangleBorder(
+                                                          borderRadius:
+                                                              BorderRadius
+                                                                  .circular(12),
+                                                        ),
+                                                      ),
+                                                      child:
+                                                          const Text('Đã hiểu'),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                  },
+                                  child: Container(
+                                    padding: const EdgeInsets.all(14),
+                                    decoration: BoxDecoration(
+                                      color: isRead
+                                          ? (isDark
+                                              ? const Color(0xFF0F172A)
+                                              : Colors.grey.shade50)
+                                          : (isDark
+                                              ? const Color(0xFF1E3A5F)
+                                                  .withOpacity(0.5)
+                                              : const Color(0xFFEEF2FF)),
+                                      borderRadius: BorderRadius.circular(18),
+                                      border: Border.all(
+                                        color: isRead
+                                            ? Colors.grey.withOpacity(0.15)
+                                            : const Color(0xFF6366F1)
+                                                .withOpacity(0.35),
+                                      ),
+                                    ),
+                                    child: Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Container(
+                                          width: 40,
+                                          height: 40,
+                                          decoration: BoxDecoration(
+                                            gradient: isRead
+                                                ? null
+                                                : const LinearGradient(
+                                                    colors: [
+                                                      Color(0xFF3B82F6),
+                                                      Color(0xFF8B5CF6),
+                                                    ],
+                                                  ),
+                                            color: isRead
+                                                ? Colors.grey.withOpacity(0.15)
+                                                : null,
+                                            borderRadius:
+                                                BorderRadius.circular(12),
+                                          ),
+                                          child: Icon(
+                                            Icons.campaign_rounded,
+                                            color: isRead
+                                                ? Colors.grey
+                                                : Colors.white,
+                                            size: 20,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 12),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Row(
+                                                children: [
+                                                  Expanded(
+                                                    child: Text(
+                                                      title,
+                                                      style: TextStyle(
+                                                        fontWeight: isRead
+                                                            ? FontWeight.w600
+                                                            : FontWeight.bold,
+                                                        fontSize: 14,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                  if (!isRead)
+                                                    Container(
+                                                      width: 8,
+                                                      height: 8,
+                                                      decoration:
+                                                          const BoxDecoration(
+                                                        color: Colors.redAccent,
+                                                        shape: BoxShape.circle,
+                                                      ),
+                                                    ),
+                                                ],
+                                              ),
+                                              if (body.isNotEmpty) ...[
+                                                const SizedBox(height: 4),
+                                                Text(
+                                                  body,
+                                                  maxLines: 2,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontSize: 12.5,
+                                                    color: isDark
+                                                        ? Colors.grey.shade300
+                                                        : Colors.grey.shade600,
+                                                  ),
+                                                ),
+                                              ],
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                    ),
+                  ],
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    
+
     final screens = [
       _buildHomeContent(),
       VocabularyListScreen(scrollToTopicId: _targetTopicId),
@@ -1931,74 +3356,29 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       const SettingsScreen(),
     ];
 
-    String currentTabName = 'home';
-    if (_selectedIndex == 1) currentTabName = 'vocabulary';
-    else if (_selectedIndex == 2) currentTabName = 'dictionary';
-    else if (_selectedIndex == 3) currentTabName = 'progress';
-    else if (_selectedIndex == 4) currentTabName = 'settings';
+    final currentTabName = _currentTabName();
 
     return Scaffold(
       backgroundColor: context.backgroundColor,
       body: Consumer<SystemConfigService>(
         builder: (context, config, child) {
-          final banners = <Map<String, dynamic>>[];
-          
-          if (config.activeAnnouncements.isNotEmpty) {
-            for (final ann in config.activeAnnouncements) {
-              final mode = ann['displayMode'] ?? 'banner';
-              if (mode == 'popup' || mode == 'bottom_sheet') {
-                final targetScreens = List<String>.from(ann['targetScreens'] ?? []);
-                // If it targets specific screens and current screen is not one of them, skip it for now.
-                if (targetScreens.isNotEmpty && !targetScreens.contains(currentTabName)) {
-                  continue;
-                }
-                
-                if (!config.isDismissedThisSession(ann['id'] ?? '')) {
-                  if (!_isShowingAnnouncement) {
-                    _isShowingAnnouncement = true;
-                    WidgetsBinding.instance.addPostFrameCallback((_) async {
-                      if (!mounted) return;
-                      if (config.isDismissedThisSession(ann['id'] ?? '')) {
-                        _isShowingAnnouncement = false;
-                        return;
-                      }
-                      if (mode == 'popup') {
-                        await _showAnnouncementPopup(ann, isDark, config);
-                      } else {
-                        await _showAnnouncementBottomSheet(ann, isDark, config);
-                      }
-                      
-                      _isShowingAnnouncement = false;
-                      if (mounted) setState(() {}); // Trigger next modal if any
-                    });
-                  }
-                }
-              } else {
-                final targetScreens = List<String>.from(ann['targetScreens'] ?? ['home']);
-                if (targetScreens.contains(currentTabName) || targetScreens.isEmpty) {
-                  banners.add(ann);
-                }
-              }
-            }
+          final hasPendingPopup = config.activeAnnouncements.any((ann) {
+            final mode = ann['displayMode'] ?? 'banner';
+            if (mode != 'popup' && mode != 'bottom_sheet') return false;
+            final targetScreens = ann['targetScreens'];
+            final matchesScreen = targetScreens == null ||
+                config.matchesScreen(ann, currentTabName);
+            return matchesScreen &&
+                !config.isDismissedThisSession(ann['id'] ?? '');
+          });
+
+          if (hasPendingPopup && _planLoaded && !_isModalQueueRunning) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              _processModalQueue();
+            });
           }
 
-          if (banners.isEmpty) {
-            return screens[_selectedIndex];
-          }
-
-          return NestedScrollView(
-            headerSliverBuilder: (context, innerBoxIsScrolled) => [
-              SliverToBoxAdapter(
-                child: SafeArea(
-                  bottom: false,
-                  child: Column(
-                    children: banners.asMap().entries.map((e) => _buildAnnouncementBanner(e.value, isDark, config, isFirst: e.key == 0)).toList(),
-                  ),
-                ),
-              ),
-            ],
-            body: screens[_selectedIndex],
-          );
+          return screens[_selectedIndex];
         },
       ),
       bottomNavigationBar: BottomNavigationBar(
@@ -2013,8 +3393,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           }
           setState(() {
             _selectedIndex = index;
-            if (index != 1) _targetTopicId = null; // clear target if navigating away, or let it clear when user manually taps tab 1
-            if (index == 1) _targetTopicId = null; 
+            if (index != 1)
+              _targetTopicId =
+                  null; // clear target if navigating away, or let it clear when user manually taps tab 1
+            if (index == 1) _targetTopicId = null;
           });
         },
         selectedItemColor: context.primaryColor,

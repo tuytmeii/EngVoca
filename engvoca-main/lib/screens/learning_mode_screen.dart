@@ -7,6 +7,8 @@ import '../utils/topic_icons.dart';
 import 'flashcard_screen.dart';
 import 'quiz_screen.dart';
 import '../widgets/common/app_card.dart';
+import '../services/subscription_service.dart';
+import '../widgets/paywall_dialog.dart';
 import 'review_screen.dart';
 
 class LearningModeScreen extends StatefulWidget {
@@ -31,6 +33,10 @@ class _LearningModeScreenState extends State<LearningModeScreen> {
   }
 
   Future<void> _loadStats() async {
+    if (!SubscriptionService().canAccessTopic(widget.topic.requiredPlan)) {
+      if (mounted) setState(() => _isLoading = false);
+      return;
+    }
     try {
       final words = await _dbHelper.getWordsByTopic(widget.topic.id!);
       final learned = words.where((w) => w.isLearned).length;
@@ -48,6 +54,32 @@ class _LearningModeScreenState extends State<LearningModeScreen> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final sub = SubscriptionService();
+    if (!sub.canAccessTopic(widget.topic.requiredPlan)) {
+      final planLabel = sub.topicPlanLabel(widget.topic.requiredPlan);
+      return Scaffold(
+        backgroundColor: context.backgroundColor,
+        appBar: AppBar(title: Text(widget.topic.name)),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.lock_rounded, size: 52, color: Color(0xFF6366F1)),
+                const SizedBox(height: 12),
+                Text('Chủ đề này yêu cầu gói $planLabel.', textAlign: TextAlign.center),
+                const SizedBox(height: 16),
+                ElevatedButton(
+                  onPressed: () => PaywallDialog.show(context, feature: 'topic_${widget.topic.requiredPlan}'),
+                  child: const Text('Nâng cấp ngay'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     
     return Scaffold(
       backgroundColor: context.backgroundColor,

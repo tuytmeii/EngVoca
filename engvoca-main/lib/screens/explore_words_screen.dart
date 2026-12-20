@@ -6,6 +6,8 @@ import '../theme/theme_extensions.dart';
 import 'flashcard_screen.dart';
 import '../widgets/common/animated_list_item.dart';
 import '../utils/topic_icons.dart';
+import '../services/subscription_service.dart';
+import '../widgets/paywall_dialog.dart';
 
 class ExploreWordsScreen extends StatefulWidget {
   const ExploreWordsScreen({super.key});
@@ -60,33 +62,72 @@ class _ExploreWordsScreenState extends State<ExploreWordsScreen> {
 
   void _toggleParentSelection(Topic parent) {
     final children = _childrenMap[parent.id!] ?? [];
-    setState(() {
-      if (children.isEmpty) {
+    final sub = SubscriptionService();
+    if (children.isEmpty) {
+      if (!sub.canAccessTopic(parent.requiredPlan)) {
+        final planLabel = sub.topicPlanLabel(parent.requiredPlan);
+        PaywallDialog.show(
+          context,
+          feature: 'topic_${parent.requiredPlan}',
+          customTitle: 'Chủ đề bị khóa',
+          customMessage: 'Nâng cấp lên $planLabel để mở khóa "${parent.name}".',
+        );
+        return;
+      }
+      setState(() {
         if (_selectedTopicIds.contains(parent.id)) {
           _selectedTopicIds.remove(parent.id);
         } else {
           _selectedTopicIds.add(parent.id!);
         }
-      } else {
-        // If fully selected OR partially selected, clicking the parent should DESELECT ALL
-        if (_isParentFullySelected(parent.id!) || _isParentPartiallySelected(parent.id!)) {
-          for (var c in children) {
-            _selectedTopicIds.remove(c.id);
-          }
-        } else {
-          // If empty, clicking should select all, BUT to avoid bad UX, maybe we just expand it if it's not expanded?
-          // No, user clicked the checkbox specifically. So select all.
-          for (var c in children) {
-            _selectedTopicIds.add(c.id!);
-          }
-          // Also auto-expand so they see what got selected
-          _expandedParentIds.add(parent.id!);
+      });
+      return;
+    }
+
+    final accessibleChildren =
+        children.where((c) => sub.canAccessTopic(c.requiredPlan)).toList();
+    if (accessibleChildren.isEmpty) {
+      final req = parent.requiredPlan != 'free'
+          ? parent.requiredPlan
+          : children.first.requiredPlan;
+      final planLabel = sub.topicPlanLabel(req);
+      PaywallDialog.show(
+        context,
+        feature: 'topic_$req',
+        customTitle: 'Chủ đề bị khóa',
+        customMessage: 'Nâng cấp lên $planLabel để mở khóa "${parent.name}".',
+      );
+      return;
+    }
+
+    final anySelected =
+        accessibleChildren.any((c) => _selectedTopicIds.contains(c.id));
+    setState(() {
+      if (anySelected) {
+        for (var c in accessibleChildren) {
+          _selectedTopicIds.remove(c.id);
         }
+      } else {
+        for (var c in accessibleChildren) {
+          _selectedTopicIds.add(c.id!);
+        }
+        _expandedParentIds.add(parent.id!);
       }
     });
   }
 
   void _toggleChildSelection(Topic child) {
+    final sub = SubscriptionService();
+    if (!sub.canAccessTopic(child.requiredPlan)) {
+      final planLabel = sub.topicPlanLabel(child.requiredPlan);
+      PaywallDialog.show(
+        context,
+        feature: 'topic_${child.requiredPlan}',
+        customTitle: 'Chủ đề bị khóa',
+        customMessage: 'Nâng cấp lên $planLabel để mở khóa "${child.name}".',
+      );
+      return;
+    }
     setState(() {
       if (_selectedTopicIds.contains(child.id)) {
         _selectedTopicIds.remove(child.id);
@@ -525,6 +566,8 @@ class _ExploreWordsScreenState extends State<ExploreWordsScreen> {
                         child: Column(
                           children: children.map((child) {
                             final isChildSelected = _selectedTopicIds.contains(child.id);
+                            final isChildLocked = !SubscriptionService().canAccessTopic(child.requiredPlan);
+                            final isChildPremium = child.requiredPlan.toLowerCase() == 'premium';
                             return Padding(
                               padding: const EdgeInsets.only(bottom: 8),
                               child: GestureDetector(
@@ -533,9 +576,11 @@ class _ExploreWordsScreenState extends State<ExploreWordsScreen> {
                                   duration: const Duration(milliseconds: 200),
                                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                                   decoration: BoxDecoration(
-                                    color: isChildSelected
-                                        ? const Color(0xFF8B5CF6).withOpacity(0.08)
-                                        : (isDark ? const Color(0xFF2A2A3E).withOpacity(0.5) : Colors.white),
+                                    color: isChildLocked
+                                        ? (isDark ? const Color(0xFF1F2337) : Colors.grey.shade50)
+                                        : isChildSelected
+                                            ? const Color(0xFF8B5CF6).withOpacity(0.08)
+                                            : (isDark ? const Color(0xFF2A2A3E).withOpacity(0.5) : Colors.white),
                                     borderRadius: BorderRadius.circular(12),
                                     border: Border.all(
                                       color: isChildSelected
@@ -545,21 +590,36 @@ class _ExploreWordsScreenState extends State<ExploreWordsScreen> {
                                   ),
                                   child: Row(
                                     children: [
-                                      Container(
-                                        width: 20,
-                                        height: 20,
-                                        decoration: BoxDecoration(
-                                          color: isChildSelected ? const Color(0xFF8B5CF6) : Colors.transparent,
-                                          shape: BoxShape.circle,
-                                          border: Border.all(
-                                            color: isChildSelected ? const Color(0xFF8B5CF6) : Colors.grey.shade300,
-                                            width: 2,
+                                      if (isChildLocked)
+                                        Container(
+                                          width: 22,
+                                          height: 22,
+                                          decoration: BoxDecoration(
+                                            color: (isChildPremium ? Colors.amber : const Color(0xFF6366F1)).withOpacity(0.16),
+                                            shape: BoxShape.circle,
                                           ),
+                                          child: Icon(
+                                            Icons.lock_rounded,
+                                            size: 13,
+                                            color: isChildPremium ? Colors.amber.shade700 : const Color(0xFF6366F1),
+                                          ),
+                                        )
+                                      else
+                                        Container(
+                                          width: 20,
+                                          height: 20,
+                                          decoration: BoxDecoration(
+                                            color: isChildSelected ? const Color(0xFF8B5CF6) : Colors.transparent,
+                                            shape: BoxShape.circle,
+                                            border: Border.all(
+                                              color: isChildSelected ? const Color(0xFF8B5CF6) : Colors.grey.shade300,
+                                              width: 2,
+                                            ),
+                                          ),
+                                          child: isChildSelected
+                                              ? const Icon(Icons.check, size: 12, color: Colors.white)
+                                              : null,
                                         ),
-                                        child: isChildSelected
-                                            ? const Icon(Icons.check, size: 12, color: Colors.white)
-                                            : null,
-                                      ),
                                       const SizedBox(width: 12),
                                       Expanded(
                                         child: Text(
@@ -567,10 +627,29 @@ class _ExploreWordsScreenState extends State<ExploreWordsScreen> {
                                           style: TextStyle(
                                             fontSize: 14,
                                             fontWeight: isChildSelected ? FontWeight.w600 : FontWeight.normal,
-                                            color: isDark ? Colors.white : Colors.black87,
+                                            color: isChildLocked
+                                                ? Colors.grey.shade500
+                                                : (isDark ? Colors.white : Colors.black87),
                                           ),
                                         ),
                                       ),
+                                      if (isChildLocked)
+                                        Container(
+                                          margin: const EdgeInsets.only(right: 8),
+                                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                          decoration: BoxDecoration(
+                                            color: (isChildPremium ? Colors.amber : const Color(0xFF6366F1)).withOpacity(0.15),
+                                            borderRadius: BorderRadius.circular(8),
+                                          ),
+                                          child: Text(
+                                            isChildPremium ? 'PREMIUM' : 'PLUS',
+                                            style: TextStyle(
+                                              fontSize: 9.5,
+                                              fontWeight: FontWeight.w800,
+                                              color: isChildPremium ? Colors.amber.shade700 : const Color(0xFF6366F1),
+                                            ),
+                                          ),
+                                        ),
                                       Text(
                                         '${child.totalWords} từ',
                                         style: TextStyle(

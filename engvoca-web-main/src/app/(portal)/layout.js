@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { AuthProvider, useAuth } from "@/lib/AuthContext";
 import Sidebar from "@/components/portal/Sidebar";
 import TopBar from "@/components/portal/TopBar";
+import UpgradePromptModal from "@/components/portal/UpgradePromptModal";
 import { Loader2 } from "lucide-react";
 
 function PortalGuard({ children }) {
@@ -70,6 +71,7 @@ function PortalGuard({ children }) {
           {children}
         </main>
       </div>
+      <UpgradePromptModal />
     </div>
   );
 }

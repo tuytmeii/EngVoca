@@ -50,7 +50,7 @@ const CHART_COLORS = ["#3b82f6", "#10b981", "#f59e0b", "#ef4444", "#a855f7", "#e
 function ChartTooltipContent({ active, payload, label }) {
   if (!active || !payload?.length) return null;
   return (
-    <div className="glass-panel px-4 py-3 shadow-xl border-white/20 backdrop-blur-xl bg-white/60 dark:bg-slate-900/60">
+    <div className="glass-panel px-4 py-3 shadow-xl border-border-color backdrop-blur-xl bg-surface-elevated/70 dark:bg-slate-900/60">
       <p className="text-xs font-semibold text-foreground">{label}</p>
       {payload.map((p, i) => (
         <p key={i} className="text-xs text-gray-500 mt-0.5">

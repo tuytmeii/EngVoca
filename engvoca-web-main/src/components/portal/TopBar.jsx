@@ -1,27 +1,137 @@
 "use client";
 
 import { useState, useCallback, useEffect } from "react";
+import { collection, doc, limit, onSnapshot, query as fsQuery, updateDoc, where } from "firebase/firestore";
+import { db } from "@/lib/firebase";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
-import { Search, Bell, Menu, X, Loader2, ChevronDown, Crown, User, Settings, Moon, HelpCircle, LogOut } from "lucide-react";
+import { Search, Bell, Menu, X, Loader2, ChevronDown, Crown, User, Settings, Moon, HelpCircle, LogOut, CheckCheck, Megaphone } from "lucide-react";
 import { searchWords } from "@/data/mockWords";
 import { useAuth } from "@/lib/AuthContext";
 import UserSettingsModal from "./UserSettingsModal";
 
 export default function TopBar({ onMenuToggle }) {
   const router = useRouter();
-  const { user, userData, logout } = useAuth();
+  const { user, userData, effectivePlan, logout } = useAuth();
   const [query, setQuery] = useState("");
   const [focused, setFocused] = useState(false);
   const [results, setResults] = useState([]);
   const [showUserMenu, setShowUserMenu] = useState(false);
+  const [showNotifications, setShowNotifications] = useState(false);
+  const [userNotifications, setUserNotifications] = useState([]);
+  const [announcements, setAnnouncements] = useState([]);
+  const [readStorageVersion, setReadStorageVersion] = useState(0);
+  const [selectedNotification, setSelectedNotification] = useState(null);
   const [settingsModal, setSettingsModal] = useState({ isOpen: false, tab: "profile" });
-  const [darkMode, setDarkMode] = useState(false);
+  const [darkMode, setDarkMode] = useState(() =>
+    typeof window !== "undefined" && localStorage.getItem("theme") === "dark"
+  );
+
+  const readAnnouncementIds = (() => {
+    void readStorageVersion;
+    if (!user?.uid || typeof window === "undefined") return new Set();
+    try {
+      const raw = localStorage.getItem(`web_read_announcements_${user.uid}`);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return new Set(Array.isArray(parsed) ? parsed : []);
+    } catch {
+      return new Set();
+    }
+  })();
 
   useEffect(() => {
-    const saved = localStorage.getItem("theme");
-    if (saved === "dark") setDarkMode(true);
-  }, []);
+    if (!user?.uid) return undefined;
+    // Chỉ dùng where + limit (không orderBy trên server) để không cần composite index; sắp xếp client-side.
+    const notificationsQuery = fsQuery(
+      collection(db, "users", user.uid, "notifications"),
+      limit(15),
+    );
+    const unsubUserNotifs = onSnapshot(notificationsQuery, (snapshot) => {
+      const items = snapshot.docs.map((item) => ({ id: item.id, source: "user", ...item.data() }));
+      setUserNotifications(items);
+    }, (error) => {
+      console.error("Notification listener failed", error);
+      setUserNotifications([]);
+    });
+
+    const annQuery = fsQuery(
+      collection(db, "announcements"),
+      where("isActive", "==", true),
+    );
+    const unsubAnns = onSnapshot(annQuery, (snapshot) => {
+      const now = new Date();
+      const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+      const userLevel = Number(userData?.level || 1);
+      const items = snapshot.docs
+        .map((d) => ({ id: d.id, source: "announcement", ...d.data() }))
+        .filter((ann) => {
+          if (ann.deleted) return false;
+          const platform = String(ann.targetPlatform || "all").toLowerCase();
+          if (platform !== "all" && platform !== "web") return false;
+          if (ann.startDate && ann.startDate > todayStr) return false;
+          if (ann.endDate && ann.endDate < todayStr) return false;
+          const minLevel = Number(ann.targetMinLevel || 1);
+          if (userLevel < minLevel) return false;
+          return true;
+        });
+      setAnnouncements(items);
+    }, (error) => {
+      console.error("Announcements listener failed", error);
+      setAnnouncements([]);
+    });
+
+    return () => {
+      unsubUserNotifs();
+      unsubAnns();
+    };
+  }, [user?.uid, userData?.level]);
+
+  const notifications = [
+    ...userNotifications.map((item) => ({
+      ...item,
+      isRead: item.read === true,
+      sortTime: item.createdAt?.toDate?.()?.getTime?.() ?? (item.createdAt ? new Date(item.createdAt).getTime() : 0),
+    })),
+    ...announcements.map((item) => ({
+      ...item,
+      isRead: readAnnouncementIds.has(item.id),
+      sortTime: item.createdAt?.toDate?.()?.getTime?.() ?? (item.createdAt ? new Date(item.createdAt).getTime() : 0),
+    })),
+  ].sort((a, b) => (b.sortTime || 0) - (a.sortTime || 0));
+
+  const unreadCount = notifications.filter((n) => !n.isRead).length;
+
+  const markAsRead = async (item) => {
+    if (!item || !user?.uid) return;
+    if (item.source === "announcement") {
+      if (!readAnnouncementIds.has(item.id)) {
+        const next = new Set(readAnnouncementIds);
+        next.add(item.id);
+        localStorage.setItem(`web_read_announcements_${user.uid}`, JSON.stringify([...next]));
+        setReadStorageVersion((v) => v + 1);
+      }
+    } else if (!item.isRead) {
+      try {
+        await updateDoc(doc(db, "users", user.uid, "notifications", item.id), { read: true });
+      } catch (err) {
+        console.warn("Failed to mark notification read:", err);
+      }
+    }
+  };
+
+  const markAllAsRead = async () => {
+    if (!user?.uid) return;
+    const nextAnns = new Set(readAnnouncementIds);
+    announcements.forEach((a) => nextAnns.add(a.id));
+    localStorage.setItem(`web_read_announcements_${user.uid}`, JSON.stringify([...nextAnns]));
+    setReadStorageVersion((v) => v + 1);
+    const unreadUser = userNotifications.filter((n) => n.read !== true);
+    await Promise.all(
+      unreadUser.map((n) =>
+        updateDoc(doc(db, "users", user.uid, "notifications", n.id), { read: true }).catch(() => {})
+      )
+    );
+  };
 
   const displayName = userData?.displayName || user?.displayName || user?.email?.split("@")[0] || "U";
   const avatarInitials = displayName.split(" ").map((n) => n[0]).join("").toUpperCase().slice(0, 2);
@@ -130,11 +240,102 @@ export default function TopBar({ onMenuToggle }) {
 
         {/* Right Actions Section */}
         <div className="flex items-center gap-4">
-          {/* Notifications Bell */}
-          <button className="relative group w-11 h-11 rounded-2xl flex items-center justify-center hover:bg-gray-50 dark:hover:bg-gray-800 transition-all">
-            <Bell className="w-5 h-5 text-gray-400 group-hover:text-primary-500 transition-colors" />
-            <span className="absolute top-3 right-3 w-2.5 h-2.5 bg-rose-500 rounded-full border-2 border-white dark:border-slate-900 shadow-sm" />
-          </button>
+          <div className="relative">
+            <button onClick={() => setShowNotifications((value) => !value)} className="relative group w-11 h-11 rounded-2xl flex items-center justify-center hover:bg-gray-50 dark:hover:bg-gray-800 transition-all cursor-pointer" title="Hộp thư thông báo">
+              <Bell className="w-5 h-5 text-gray-400 group-hover:text-primary-500 transition-colors" />
+              {unreadCount > 0 ? (
+                <span className="absolute top-1.5 right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center border-2 border-white dark:border-slate-900">
+                  {unreadCount > 9 ? "9+" : unreadCount}
+                </span>
+              ) : (
+                <span className="absolute top-3 right-3 w-2 h-2 rounded-full bg-gray-300 dark:bg-slate-600" />
+              )}
+            </button>
+            <AnimatePresence>
+              {showNotifications && (
+                <>
+                  <div className="fixed inset-0 z-40" onClick={() => setShowNotifications(false)} />
+                  <motion.div
+                    initial={{ opacity: 0, y: 10, scale: 0.96 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: 10, scale: 0.96 }}
+                    transition={{ type: "spring", damping: 24, stiffness: 320 }}
+                    className="absolute right-0 top-full mt-2 w-80 sm:w-96 bg-white dark:bg-[#131b35] border border-gray-200/80 dark:border-indigo-400/20 rounded-3xl shadow-2xl shadow-primary-500/15 z-50 overflow-hidden"
+                  >
+                    <div className="px-4 py-3.5 bg-gradient-to-r from-primary-500/10 via-indigo-500/10 to-secondary-500/10 border-b border-gray-100 dark:border-slate-800 flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <div className="w-7 h-7 rounded-xl bg-gradient-to-br from-primary-500 to-secondary-500 text-white flex items-center justify-center shadow-sm">
+                          <Bell className="w-3.5 h-3.5" />
+                        </div>
+                        <h3 className="font-bold text-sm text-foreground">Hộp thư thông báo</h3>
+                        {unreadCount > 0 && (
+                          <span className="px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-500 text-[10px] font-extrabold">
+                            {unreadCount} mới
+                          </span>
+                        )}
+                      </div>
+                      {unreadCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={markAllAsRead}
+                          className="text-[11px] font-bold text-primary-500 hover:underline flex items-center gap-1 cursor-pointer"
+                        >
+                          <CheckCheck className="w-3.5 h-3.5" /> Đọc tất cả
+                        </button>
+                      )}
+                    </div>
+                    <div className="max-h-80 overflow-y-auto p-3 space-y-2">
+                      {notifications.length ? notifications.map((item) => (
+                        <button
+                          key={`${item.source}-${item.id}`}
+                          type="button"
+                          onClick={async () => {
+                            await markAsRead(item);
+                            setShowNotifications(false);
+                            const link = item.deepLink;
+                            if (link && link.startsWith("/")) {
+                              router.push(link);
+                            } else {
+                              setSelectedNotification(item);
+                            }
+                          }}
+                          className={`w-full text-left p-3 rounded-2xl border transition-all flex items-start gap-3 cursor-pointer ${
+                            item.isRead
+                              ? "border-transparent hover:bg-gray-50 dark:hover:bg-slate-800/70 opacity-75"
+                              : "border-primary-500/20 bg-gradient-to-r from-primary-500/10 to-secondary-500/5 hover:from-primary-500/15 hover:to-secondary-500/10"
+                          }`}
+                        >
+                          <div className={`w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 mt-0.5 shadow-sm ${
+                            item.isRead
+                              ? "bg-gray-100 dark:bg-slate-800 text-gray-400"
+                              : "bg-gradient-to-br from-primary-500 to-secondary-500 text-white"
+                          }`}>
+                            <Megaphone className="w-4 h-4" />
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center justify-between gap-2">
+                              <p className="text-sm font-bold text-foreground truncate">{item.title || "Thông báo EngVoca"}</p>
+                              {!item.isRead && <span className="w-2 h-2 rounded-full bg-rose-500 flex-shrink-0 animate-pulse" />}
+                            </div>
+                            <p className="text-xs text-gray-500 dark:text-slate-400 mt-0.5 line-clamp-2 leading-relaxed">
+                              {item.message || item.body || "Bạn có thông báo mới."}
+                            </p>
+                          </div>
+                        </button>
+                      )) : (
+                        <div className="py-8 text-center space-y-2">
+                          <div className="w-10 h-10 rounded-2xl bg-gray-100 dark:bg-slate-800 text-gray-400 flex items-center justify-center mx-auto">
+                            <Bell className="w-5 h-5" />
+                          </div>
+                          <p className="text-sm font-medium text-gray-500">Bạn chưa có thông báo mới.</p>
+                        </div>
+                      )}
+                    </div>
+                  </motion.div>
+                </>
+              )}
+            </AnimatePresence>
+          </div>
 
           <div className="w-px h-6 bg-gray-100 dark:bg-slate-800 hidden sm:block" />
 
@@ -148,7 +349,7 @@ export default function TopBar({ onMenuToggle }) {
                 <span className="text-sm font-bold text-gray-700 dark:text-slate-300 leading-tight">
                   {displayName}
                 </span>
-                <span className="text-[10px] font-bold text-primary-500 uppercase tracking-widest mt-0.5">Premium</span>
+                <span className="text-[10px] font-bold text-primary-500 uppercase tracking-widest mt-0.5">{effectivePlan === "premium" ? "Premium" : effectivePlan === "plus" ? "Plus" : "Free"}</span>
               </div>
               <div className="w-10 h-10 rounded-full bg-gradient-to-br from-primary-500 to-secondary-500 p-[2px] shadow-lg shadow-primary-500/20 group-hover:scale-110 group-hover:rotate-6 transition-all duration-300">
                 <div className="w-full h-full rounded-full bg-white dark:bg-slate-950 flex items-center justify-center overflow-hidden">
@@ -189,7 +390,7 @@ export default function TopBar({ onMenuToggle }) {
 
                     {/* Links */}
                     <div className="p-2 space-y-1">
-                      <button className="w-full flex items-center gap-3 px-3 py-2 text-sm font-bold text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-500/10 rounded-xl transition-colors">
+                      <button onClick={() => { setShowUserMenu(false); router.push("/subscription"); }} className="w-full flex items-center gap-3 px-3 py-2 text-sm font-bold text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-500/10 rounded-xl transition-colors">
                         <Crown className="w-4 h-4" /> Nâng cấp PRO
                       </button>
                       <button 
@@ -223,7 +424,7 @@ export default function TopBar({ onMenuToggle }) {
                     </div>
 
                     <div className="p-2 border-t border-gray-100 dark:border-slate-800 space-y-1">
-                      <button className="w-full flex items-center gap-3 px-3 py-2 text-sm font-semibold text-gray-600 dark:text-gray-300 hover:text-foreground hover:bg-gray-50 dark:hover:bg-slate-800 rounded-xl transition-colors">
+                      <button onClick={() => { setShowUserMenu(false); router.push("/help"); }} className="w-full flex items-center gap-3 px-3 py-2 text-sm font-semibold text-gray-600 dark:text-gray-300 hover:text-foreground hover:bg-gray-50 dark:hover:bg-slate-800 rounded-xl transition-colors">
                         <HelpCircle className="w-4 h-4" /> Trợ giúp
                       </button>
                       <button 
@@ -246,6 +447,62 @@ export default function TopBar({ onMenuToggle }) {
         onClose={() => setSettingsModal({ ...settingsModal, isOpen: false })} 
         initialTab={settingsModal.tab} 
       />
+
+      <AnimatePresence>
+        {selectedNotification && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-md p-4"
+            onClick={() => setSelectedNotification(null)}
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.93, y: 16 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.93, y: 16 }}
+              transition={{ type: "spring", damping: 24, stiffness: 300 }}
+              className="w-full max-w-md bg-white dark:bg-[#131b35] border border-gray-200/80 dark:border-indigo-400/20 rounded-3xl shadow-2xl shadow-primary-500/20 overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="relative px-6 pt-6 pb-5 bg-gradient-to-br from-primary-500 via-indigo-600 to-secondary-500 text-white overflow-hidden">
+                <div className="absolute -right-8 -top-8 w-32 h-32 rounded-full bg-white/15 blur-2xl pointer-events-none" />
+                <button
+                  onClick={() => setSelectedNotification(null)}
+                  aria-label="Đóng"
+                  className="absolute top-4 right-4 w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center cursor-pointer"
+                >
+                  <X className="w-4 h-4 text-white" />
+                </button>
+                <div className="w-11 h-11 rounded-2xl bg-white/20 border border-white/25 backdrop-blur-md flex items-center justify-center mb-3 shadow-lg">
+                  <Megaphone className="w-5 h-5 text-white" />
+                </div>
+                <span className="inline-block px-2.5 py-0.5 rounded-full bg-white/20 text-[10px] font-extrabold uppercase tracking-wider mb-1.5">
+                  Thông báo hệ thống
+                </span>
+                <h3 className="text-lg font-extrabold leading-snug">{selectedNotification.title || "Thông báo EngVoca"}</h3>
+                {selectedNotification.subtitle && (
+                  <p className="text-xs font-medium text-white/80 mt-1">{selectedNotification.subtitle}</p>
+                )}
+              </div>
+              <div className="p-6 space-y-5">
+                <p className="text-sm text-gray-600 dark:text-slate-300 leading-relaxed whitespace-pre-wrap">
+                  {selectedNotification.message || selectedNotification.body || ""}
+                </p>
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedNotification(null)}
+                    className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-primary-500 to-secondary-500 text-white text-sm font-bold shadow-lg shadow-primary-500/25 hover:opacity-95 cursor-pointer"
+                  >
+                    Đã hiểu
+                  </button>
+                </div>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </header>
   );
 }

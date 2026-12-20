@@ -18,6 +18,8 @@ dependencies:
   firebase_core: ^4.2.1
   firebase_auth: ^6.1.2
   cloud_firestore: ^6.1.0
+  firebase_storage: ^13.0.1
+  firebase_messaging: ^16.0.4
   google_sign_in: ^6.2.1
 
 
@@ -69,6 +71,8 @@ dependencies:
 
   # ✅ NEW: Payment (MoMo/VNPay)
   crypto: ^3.0.3
+  # WebView de mo cong thanh toan VNPay
+  webview_flutter: ^4.10.0
 
 dev_dependencies:
   flutter_test:

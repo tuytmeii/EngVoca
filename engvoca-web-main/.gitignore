@@ -46,3 +46,9 @@ final.pdf
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+.vercel
+.env*
+
+# Firestore backups
+backups/

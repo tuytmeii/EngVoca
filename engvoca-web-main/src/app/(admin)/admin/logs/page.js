@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { getAuditLogs, getUserDetail } from "@/lib/adminService";
 import { motion } from "framer-motion";
 import {
@@ -61,25 +61,26 @@ function getDetailText(action, details) {
     case "CREATE_WORD": case "SOFT_DELETE_WORD": case "RESTORE_WORD":
       return details.word ? `"${details.word}"` : "";
     case "UPDATE_WORD":
-      return details.word ? `"${details.word}" → ${details.changedFields?.join(", ") || ""}` : "";
+      return details.word ? `"${details.word}" → ${Array.isArray(details.changedFields) ? details.changedFields.join(", ") : String(details.changedFields || "")}` : "";
     case "CREATE_TOPIC": case "DELETE_TOPIC":
       return details.name ? `"${details.name}"` : "";
     case "UPDATE_TOPIC":
-      return details.changedFields?.join(", ") || "";
+      return Array.isArray(details.changedFields) ? details.changedFields.join(", ") : String(details.changedFields || "");
     case "UPDATE_USER": case "CHANGE_ROLE":
-      return `${details.field || "role"}: ${details.before} → ${details.after}`;
+      return `${details.field || "role"}: ${details.before ?? ""} → ${details.after ?? ""}`;
     case "BATCH_IMPORT":
-      return `${details.imported} từ, ${details.errors || 0} lỗi`;
+      return `${details.imported ?? 0} từ, ${details.errors || 0} lỗi`;
     case "BUMP_VERSION":
       return `type: ${details.type || "both"}`;
     case "TOGGLE_FLAG":
       return `${details.flag || ""}: ${details.before ? "ON" : "OFF"} → ${details.after ? "ON" : "OFF"}`;
     case "CREATE_FLAG": case "DELETE_FLAG":
-      return details.label || details.flag || "";
+      return String(details.label || details.flag || "");
     case "CREATE_ANNOUNCEMENT": case "UPDATE_ANNOUNCEMENT": case "DELETE_ANNOUNCEMENT":
       return details.title ? `"${details.title}"` : "";
     case "PUBLISH_RELEASE":
-      return details.summary || "";
+      if (Array.isArray(details.summary)) return details.summary.join(", ");
+      return String(details.summary || "");
     case "UPDATE_FEEDBACK":
       return details.status ? `→ ${details.status}` : "";
     default:
@@ -97,6 +98,7 @@ export default function AuditLogPage() {
   const [maxCount, setMaxCount] = useState(50);
   const [expandedLog, setExpandedLog] = useState(null);
   const [adminNames, setAdminNames] = useState({});
+  const adminNamesRef = useRef({});
   const [copiedId, setCopiedId] = useState(null);
 
   const loadLogs = useCallback(async () => {
@@ -112,33 +114,45 @@ export default function AuditLogPage() {
 
       // Resolve Admin Names
       const uids = [...new Set(data.map(l => l.adminUid).filter(Boolean))];
-      const newNames = { ...adminNames };
+      const newNames = { ...adminNamesRef.current };
       let changed = false;
       for (const uid of uids) {
         if (!newNames[uid]) {
           try {
             const u = await getUserDetail(uid);
-            newNames[uid] = u?.displayName || uid.substring(0, 8);
+            newNames[uid] = u?.displayName || u?.email || uid.substring(0, 8);
             changed = true;
           } catch(e) {}
         }
       }
-      if (changed) setAdminNames(newNames);
+      if (changed) {
+        adminNamesRef.current = newNames;
+        setAdminNames(newNames);
+      }
 
     } catch (err) {
       console.error("Failed to load audit logs:", err);
     }
     setLoading(false);
-  }, [maxCount, actionFilter, startDate, endDate, adminNames]);
+  }, [maxCount, actionFilter, startDate, endDate]);
 
   useEffect(() => { loadLogs(); }, [loadLogs]);
 
   const filteredLogs = searchQuery.trim()
     ? logs.filter((log) => {
         const q = searchQuery.toLowerCase();
-        const detail = getDetailText(log.action, log.details).toLowerCase();
-        const label = (ACTION_MAP[log.action]?.label || log.action).toLowerCase();
-        return detail.includes(q) || label.includes(q);
+        const detail = String(getDetailText(log.action, log.details) || "").toLowerCase();
+        const label = String(ACTION_MAP[log.action]?.label || log.action || "").toLowerCase();
+        const searchable = [
+          detail,
+          label,
+          log.action,
+          log.targetId,
+          log.adminUid,
+          adminNames[log.adminUid],
+          JSON.stringify(log.details || {}),
+        ].filter(Boolean).join(" ").toLowerCase();
+        return searchable.includes(q);
       })
     : logs;
 
@@ -269,7 +283,7 @@ export default function AuditLogPage() {
 
                           {/* Row 2: Target ID */}
                           {log.targetId && (
-                            <div className="flex items-center gap-2 p-2 bg-white/60 rounded-lg border border-border-color">
+                            <div className="flex items-center gap-2 p-2 bg-surface/60 rounded-lg border border-border-color">
                               <span className="text-[10px] font-semibold text-gray-500 uppercase tracking-wide">Target ID</span>
                               <code className="text-[11px] font-mono text-gray-600 flex-1 break-all">{log.targetId}</code>
                               <button
@@ -287,7 +301,7 @@ export default function AuditLogPage() {
                             <div className="space-y-1.5">
                               <p className="text-[11px] font-bold text-gray-500 uppercase tracking-wide">Thay đổi chi tiết</p>
                               {Object.entries(log.details.diff).map(([field, val]) => (
-                                <div key={field} className="flex items-start gap-2 text-xs py-1.5 px-2 bg-white/60 rounded-lg border border-border-color">
+                                <div key={field} className="flex items-start gap-2 text-xs py-1.5 px-2 bg-surface/60 rounded-lg border border-border-color">
                                   <span className="font-semibold text-gray-600 min-w-[100px] flex-shrink-0">{field}</span>
                                   <span className="text-red-500 line-through break-all">{String(val?.before ?? "—")}</span>
                                   <span className="text-gray-400 flex-shrink-0">→</span>
@@ -303,7 +317,7 @@ export default function AuditLogPage() {
                               <p className="text-[11px] font-bold text-gray-500 uppercase tracking-wide">Thông tin chi tiết</p>
                               <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                                 {Object.entries(log.details).filter(([k]) => k !== "diff").map(([key, value]) => (
-                                  <div key={key} className="flex items-start gap-2 text-xs py-1.5 px-2 bg-white/60 rounded-lg border border-border-color">
+                                  <div key={key} className="flex items-start gap-2 text-xs py-1.5 px-2 bg-surface/60 rounded-lg border border-border-color">
                                     <span className="font-semibold text-gray-500 min-w-[90px] flex-shrink-0">{key}</span>
                                     <span className="text-gray-700 break-all">
                                       {Array.isArray(value) ? value.join(", ") : typeof value === "object" && value !== null ? JSON.stringify(value) : String(value ?? "—")}

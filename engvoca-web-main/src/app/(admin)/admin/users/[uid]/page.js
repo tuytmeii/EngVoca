@@ -2,7 +2,7 @@
 
 import { useState, useEffect, use } from "react";
 import { useAuth } from "@/lib/AuthContext";
-import { getUserDetail, getUserSubcollection, updateUserField } from "@/lib/adminService";
+import { getUserDetail, getUserSubcollection, updateUserField, resetUserLearningProgress } from "@/lib/adminService";
 import ConfirmDialog from "@/components/admin/ConfirmDialog";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -171,7 +171,11 @@ export default function UserDetailPage({ params }) {
     if (!resetConfirm) return;
     setActionLoading(true);
     try {
-      await updateUserField(adminUser.uid, uid, resetConfirm.field, resetConfirm.value);
+      if (resetConfirm.type === "learningProgress") {
+        await resetUserLearningProgress(adminUser.uid, uid);
+      } else {
+        await updateUserField(adminUser.uid, uid, resetConfirm.field, resetConfirm.value);
+      }
       await loadUser();
     } catch (err) {
       console.error("Admin action failed:", err);
@@ -271,10 +275,10 @@ export default function UserDetailPage({ params }) {
         <h3 className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-3">Admin Actions</h3>
         <div className="flex flex-wrap gap-2">
           <button
-            onClick={() => setResetConfirm({ field: "currentStreak", value: 0, label: "Reset Streak về 0" })}
-            className="px-3 py-2 bg-orange-50 text-orange-600 text-xs font-semibold rounded-lg hover:bg-orange-100 cursor-pointer transition-colors"
+            onClick={() => setResetConfirm({ type: "learningProgress", label: "Reset toàn bộ tiến độ học và từ đã học" })}
+            className="px-3 py-2 bg-red-50 text-red-600 text-xs font-semibold rounded-lg hover:bg-red-100 cursor-pointer transition-colors"
           >
-            Reset Streak
+            Reset Learned Words
           </button>
           <button
             onClick={() => setResetConfirm({ field: "totalXp", value: 0, label: "Reset XP về 0" })}

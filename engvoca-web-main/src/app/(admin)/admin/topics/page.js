@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { useAuth } from "@/lib/AuthContext";
 import { getTopicsAdmin, createTopic, updateTopic, deleteTopic } from "@/lib/adminService";
 import TopicFormModal from "@/components/admin/TopicFormModal";
+import ConfirmDialog from "@/components/admin/ConfirmDialog";
 import { motion } from "framer-motion";
 import { Plus, Pencil, FolderTree, ChevronRight, Hash, Filter, ArrowUp, ArrowDown, Search, Trash2 } from "lucide-react";
 
@@ -18,6 +19,9 @@ export default function TopicsPage() {
   const [statusFilter, setStatusFilter] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [expandedTopics, setExpandedTopics] = useState({});
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleteLoading, setDeleteLoading] = useState(false);
+  const [noticeDialog, setNoticeDialog] = useState(null); // { title, message }
 
   useEffect(() => { loadTopics(); }, []);
 
@@ -45,33 +49,44 @@ export default function TopicsPage() {
       await loadTopics();
     } catch (err) {
       console.error("Failed to save topic:", err);
-      alert("Lỗi: " + err.message);
+      setNoticeDialog({ title: "Không thể lưu chủ đề", message: err.message });
     }
     setFormLoading(false);
   }
 
-  async function handleDeleteTopic(topic, e) {
+  function handleDeleteTopic(topic, e) {
     e.stopPropagation();
     const children = childrenMap[topic.id] || [];
     if (children.length > 0) {
-      alert("Không thể xoá chủ đề đang có chủ đề con. Vui lòng xoá chủ đề con trước.");
+      setNoticeDialog({
+        title: "Không thể xoá chủ đề",
+        message: `Chủ đề "${topic.name}" đang có ${children.length} chủ đề con. Vui lòng xoá chủ đề con trước.`,
+      });
       return;
     }
     if (topic.total_words > 0) {
-      alert("Không thể xoá chủ đề đang chứa từ vựng. Vui lòng di chuyển hoặc xoá các từ vựng bên trong trước.");
+      setNoticeDialog({
+        title: "Không thể xoá chủ đề",
+        message: `Chủ đề "${topic.name}" đang chứa ${topic.total_words} từ vựng. Vui lòng di chuyển hoặc xoá các từ vựng bên trong trước.`,
+      });
       return;
     }
-    
-    if (!confirm(`Bạn có chắc chắn muốn xoá chủ đề "${topic.name}"? Hành động này không thể hoàn tác.`)) {
-      return;
-    }
+    setDeleteTarget(topic);
+  }
 
+  async function confirmDeleteTopic() {
+    if (!deleteTarget) return;
+    setDeleteLoading(true);
     try {
-      await deleteTopic(user.uid, topic.id, topic.name);
+      await deleteTopic(user.uid, deleteTarget.id, deleteTarget.name);
+      setDeleteTarget(null);
       await loadTopics();
     } catch (err) {
       console.error("Failed to delete topic:", err);
-      alert("Lỗi khi xoá: " + err.message);
+      setDeleteTarget(null);
+      setNoticeDialog({ title: "Lỗi khi xoá chủ đề", message: err.message });
+    } finally {
+      setDeleteLoading(false);
     }
   }
 
@@ -350,6 +365,27 @@ export default function TopicsPage() {
         parentTopics={parentTopics}
         loading={formLoading}
         initialParentId={initialParentId}
+      />
+
+      <ConfirmDialog
+        open={!!deleteTarget}
+        onClose={() => !deleteLoading && setDeleteTarget(null)}
+        onConfirm={confirmDeleteTopic}
+        title="Xoá chủ đề"
+        message={`Bạn có chắc chắn muốn xoá chủ đề "${deleteTarget?.name || ""}"? Hành động này có thể khôi phục trong Thùng rác.`}
+        confirmText="Xoá chủ đề"
+        destructive
+        loading={deleteLoading}
+      />
+
+      <ConfirmDialog
+        open={!!noticeDialog}
+        onClose={() => setNoticeDialog(null)}
+        onConfirm={() => setNoticeDialog(null)}
+        title={noticeDialog?.title || "Thông báo"}
+        message={noticeDialog?.message || ""}
+        confirmText="Đã hiểu"
+        hideCancel
       />
     </div>
   );

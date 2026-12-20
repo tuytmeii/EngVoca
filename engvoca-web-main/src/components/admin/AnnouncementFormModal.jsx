@@ -227,7 +227,7 @@ export default function AnnouncementFormModal({
                     ].map(tab => {
                       const isChecked = form.targetScreens?.includes(tab.id);
                       return (
-                        <label key={tab.id} className={`flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium cursor-pointer transition-colors border ${isChecked ? "bg-primary-50 text-primary-600 border-primary-200" : "bg-white text-gray-500 border-gray-200 hover:bg-gray-50"}`}>
+                        <label key={tab.id} className={`flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium cursor-pointer transition-colors border ${isChecked ? "bg-primary-50 text-primary-600 border-primary-200" : "bg-surface-elevated text-gray-500 dark:text-gray-400 border-gray-200 dark:border-slate-700 hover:bg-gray-50 dark:hover:bg-slate-800"}`}>
                           <input 
                             type="checkbox" 
                             className="w-3.5 h-3.5 text-primary-600 rounded border-gray-300 focus:ring-primary-500"
@@ -427,7 +427,7 @@ export default function AnnouncementFormModal({
                         {DEVICES.map((d, i) => (
                           <button key={d.name} type="button" onClick={() => setSelectedDevice(i)}
                             className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[10px] font-semibold transition-all cursor-pointer whitespace-nowrap ${
-                              selectedDevice === i ? "bg-white text-foreground shadow-sm" : "text-gray-400 hover:text-gray-600"
+                              selectedDevice === i ? "bg-surface-elevated text-foreground shadow-sm" : "text-gray-400 hover:text-gray-600"
                             }`}>
                             <d.icon className="w-3 h-3" />
                             {d.name}

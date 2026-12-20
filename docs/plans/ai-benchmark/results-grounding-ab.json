@@ -1,0 +1,738 @@
+[
+ {
+  "feature": "examples",
+  "word": "bank",
+  "meaning": "ngân hàng",
+  "version": "old",
+  "seconds": 4.16,
+  "ok": true,
+  "checks": {
+   "has_word": true,
+   "has_vi": true,
+   "not_empty": true,
+   "bold_word": true,
+   "has_translation": true,
+   "meaning_ok": true
+  },
+  "output": "1. [I plan to **bank** my savings in a local bank.]\n   → [Tôi dự định sẽ gửi tiết kiệm vào một ngân hàng địa phương.]\n\n2. [She **banked** her salary directly into her savings account.]\n   → [Cô gửi lương vào tài khoản tiết kiệm của mình.]\n\n3. [The **bank** refused to lend him money because of his poor credit history.]\n   → [Ngân hàng từ chối cho vay tiền anh ấy vì lịch sử tín dụng của anh ấy không tốt.]"
+ },
+ {
+  "feature": "examples",
+  "word": "bank",
+  "meaning": "ngân hàng",
+  "version": "new",
+  "seconds": 3.67,
+  "ok": true,
+  "checks": {
+   "has_word": true,
+   "has_vi": true,
+   "not_empty": true,
+   "bold_word": true,
+   "has_translation": true,
+   "meaning_ok": true
+  },
+  "output": "1. She **banked** her savings in a local bank.\n   → Cô ấy đã gửi tiết kiệm vào một ngân hàng địa phương.\n   \n2. He **banked** his profits into a high-yield account.\n   → Anh ấy đã gửi lợi nhuận vào một tài khoản sinh lời cao.\n\n3. The **bank** was closed for the weekend.\n   → Ngân hàng đóng cửa vào cuối tuần."
+ },
+ {
+  "feature": "examples",
+  "word": "book",
+  "meaning": "đặt chỗ, đặt trước",
+  "version": "old",
+  "seconds": 4.22,
+  "ok": true,
+  "checks": {
+   "has_word": true,
+   "has_vi": true,
+   "not_empty": true,
+   "bold_word": true,
+   "has_translation": true,
+   "meaning_ok": true
+  },
+  "output": "1. I **booked** a table for two at the restaurant last week.\n   → **Tôi đặt chỗ** cho hai người tại nhà hàng tuần trước.\n\n2. **I booked** my flight for next month today.\n   → **Tôi đặt vé máy bay** cho tháng tới hôm nay.\n\n3. She **booked** a ticket for the concert last night.\n   → **She booked a ticket for the concert last night.** (Nếu bạn muốn dịch toàn bộ câu, sẽ là: **Nàng đặt vé cho buổi hòa nhạc hôm qua.**)"
+ },
+ {
+  "feature": "examples",
+  "word": "book",
+  "meaning": "đặt chỗ, đặt trước",
+  "version": "new",
+  "seconds": 3.79,
+  "ok": true,
+  "checks": {
+   "has_word": true,
+   "has_vi": true,
+   "not_empty": true,
+   "bold_word": true,
+   "has_translation": true,
+   "meaning_ok": true
+  },
+  "output": "1. She **booked** a flight to Paris for next month.\n   → Cô ấy đã đặt vé máy bay đi Paris cho tháng tới.\n\n2. He **booked** a table at the restaurant for tonight.\n   → Anh ấy đã đặt bàn tại nhà hàng cho tối nay.\n\n3. They **booked** their holiday to Bali for June.\n   → Họ đã đặt kỳ nghỉ hè tại Bali cho tháng Sáu."
+ },
+ {
+  "feature": "examples",
+  "word": "light",
+  "meaning": "nhẹ",
+  "version": "old",
+  "seconds": 4.17,
+  "ok": false,
+  "checks": {
+   "has_word": true,
+   "has_vi": true,
+   "not_empty": true,
+   "bold_word": true,
+   "has_translation": true,
+   "meaning_ok": false
+  },
+  "output": "1. I need to **light** the candles for the party tonight.\n   → Tôi cần phải bật đèn cầy cho bữa tiệc đêm nay.\n\n2. She decided to **light** the fire in the fireplace to keep warm.\n   → Cô ấy quyết định bật lửa trong lò sưởi để giữ ấm.\n\n3. The **light** on the car dashboard is flashing, so there might be a problem.\n   → Đèn trên bảng đồng hồ của chiếc xe đang nhấp nháy, nên có thể có vấn đề."
+ },
+ {
+  "feature": "examples",
+  "word": "light",
+  "meaning": "nhẹ",
+  "version": "new",
+  "seconds": 3.7,
+  "ok": false,
+  "checks": {
+   "has_word": true,
+   "has_vi": true,
+   "not_empty": true,
+   "bold_word": true,
+   "has_translation": true,
+   "meaning_ok": false
+  },
+  "output": "1. She **adopted** a stray dog last week.\n   → Tuần trước cô ấy đã nhận nuôi một chú chó hoang.\n2. The **light** of the lamp was too dim for reading.\n   → Đèn nhà chỉ sáng đủ để đọc sách thôi.\n3. The **light** breeze made the flowers dance.\n   → Bầu trời thoáng qua làm hoa duỗi tay."
+ },
+ {
+  "feature": "examples",
+  "word": "match",
+  "meaning": "trận đấu",
+  "version": "old",
+  "seconds": 4.11,
+  "ok": true,
+  "checks": {
+   "has_word": true,
+   "has_vi": true,
+   "not_empty": true,
+   "bold_word": true,
+   "has_translation": true,
+   "meaning_ok": true
+  },
+  "output": "1. [The teams decided to **match** against each other in the afternoon.]\n   → [Nhóm đội quyết định sẽ đấu với nhau vào buổi chiều.]\n\n2. [He missed the **match** due to a sudden illness.]\n   → [Anh ấy bỏ qua trận đấu vì một cơn bệnh đột ngột.]\n\n3. [The coach analyzed the **match** statistics to improve the team's performance.]\n   → [Học viện phân tích thống kê của trận đấu để cải thiện phong cách thi đấu của đội.]"
+ },
+ {
+  "feature": "examples",
+  "word": "match",
+  "meaning": "trận đấu",
+  "version": "new",
+  "seconds": 3.6,
+  "ok": true,
+  "checks": {
+   "has_word": true,
+   "has_vi": true,
+   "not_empty": true,
+   "bold_word": true,
+   "has_translation": true,
+   "meaning_ok": true
+  },
+  "output": "1. She **adopted** a stray dog last week.\n   → Tuần trước cô ấy đã nhận nuôi một chú chó hoang.\n2. He **played** in the **match** last weekend.\n   → Anh ấy đã chơi trong trận đấu cuối tuần trước.\n3. They are waiting for the **match** to start.\n   → Họ đang chờ trận đấu bắt đầu."
+ },
+ {
+  "feature": "examples",
+  "word": "present",
+  "meaning": "trình bày, thuyết trình",
+  "version": "old",
+  "seconds": 4.52,
+  "ok": true,
+  "checks": {
+   "has_word": true,
+   "has_vi": true,
+   "not_empty": true,
+   "bold_word": true,
+   "has_translation": true,
+   "meaning_ok": true
+  },
+  "output": "1. **Presenting** your project to the class can be both exciting and nerve-wracking.\n   → **Trình bày** dự án của bạn cho lớp học có thể vừa đầy hứng thú vừa làm bạn lo lắng.\n\n2. **Presenting** the findings of the research at the conference was a significant moment for the team.\n   → **Trình bày** kết quả nghiên cứu tại hội nghị là một sự kiện quan trọng với đội ngũ.\n\n3. **Presenting** the information to the client is crucial for making a good impression.\n   → **Trình bày** thông tin cho khách hàng là quan trọng để tạo ấn tượng tốt."
+ },
+ {
+  "feature": "examples",
+  "word": "present",
+  "meaning": "trình bày, thuyết trình",
+  "version": "new",
+  "seconds": 3.81,
+  "ok": true,
+  "checks": {
+   "has_word": true,
+   "has_vi": true,
+   "not_empty": true,
+   "bold_word": true,
+   "has_translation": true,
+   "meaning_ok": true
+  },
+  "output": "1. She **presented** her research findings to the board of directors.\n   → Cô ấy đã trình bày kết quả nghiên cứu của mình cho ban quản trị.\n   \n2. He **presented** his thesis to the committee for approval.\n   → Anh ấy đã trình bày luận án của mình cho ban kiểm duyệt.\n\n3. She **presented** the award to the winner.\n   → Cô ấy đã trao giải thưởng cho người chiến thắng."
+ },
+ {
+  "feature": "examples",
+  "word": "well",
+  "meaning": "giếng nước",
+  "version": "old",
+  "seconds": 4.0,
+  "ok": true,
+  "checks": {
+   "has_word": true,
+   "has_vi": true,
+   "not_empty": true,
+   "bold_word": true,
+   "has_translation": true,
+   "meaning_ok": true
+  },
+  "output": "1. **I have a well in my backyard.**\n   → **Tôi có một giếng nước trong backyard của tôi.**\n\n2. [Câu tiếng Anh]\n   → [Bản dịch tiếng Việt]\n   **I need to fix the well.**\n   → **Tôi cần phải sửa giếng nước.**\n\n3. [Câu tiếng Anh]\n   → [Bản dịch tiếng Việt]\n   **The well is deep.**\n   → **Giếng nước sâu.**"
+ },
+ {
+  "feature": "examples",
+  "word": "well",
+  "meaning": "giếng nước",
+  "version": "new",
+  "seconds": 4.29,
+  "ok": true,
+  "checks": {
+   "has_word": true,
+   "has_vi": true,
+   "not_empty": true,
+   "bold_word": true,
+   "has_translation": true,
+   "meaning_ok": true
+  },
+  "output": "1. She **well** knows the importance of regular exercise.\n   → **...** cô ấy hiểu rõ tầm quan trọng của việc luyện tập thường xuyên.\n   \nCâu 2:\n2. The **well** of the village was dry during the drought.\n   → **...** giếng nước của làng bị cạn trong thời kỳ hạn hán.\n   \nCâu 3:\n3. He had to dig a **well** to get fresh water in the desert.\n   → **...** anh ấy phải đào một giếng để lấy nước sạch trong sa mạc."
+ },
+ {
+  "feature": "examples",
+  "word": "improve",
+  "meaning": "cải thiện",
+  "version": "old",
+  "seconds": 4.86,
+  "ok": true,
+  "checks": {
+   "has_word": true,
+   "has_vi": true,
+   "not_empty": true,
+   "bold_word": true,
+   "has_translation": true,
+   "meaning_ok": true
+  },
+  "output": "1. **I want to improve my English speaking skills.**\n   → **Tôi muốn cải thiện kỹ năng nói tiếng Anh của mình.**\n\n2. **She is working hard to improve her vocabulary.**\n   → **She is working hard to improve her vocabulary.**\n\n3. **The company is looking for ways to improve customer service.**\n   → **Công ty đang tìm cách cải thiện服务质量.** (Đây là bản dịch hơi sai vì \"customer service\" trong tiếng Anh thường được dịch là \"hiệu quả phục vụ khách hàng\" hoặc \"hiệu quả dịch vụ khách hàng\", tùy ngữ cảnh. Một bản dịch chính xác hơn có thể là \"hiệu quả phục vụ khách hàng\" hoặc \"hiệu quả dịch vụ khách hàng\".)"
+ },
+ {
+  "feature": "examples",
+  "word": "improve",
+  "meaning": "cải thiện",
+  "version": "new",
+  "seconds": 3.95,
+  "ok": true,
+  "checks": {
+   "has_word": true,
+   "has_vi": true,
+   "not_empty": true,
+   "bold_word": true,
+   "has_translation": true,
+   "meaning_ok": true
+  },
+  "output": "1. She **improved** her vocabulary significantly in the last month.\n   → Cô ấy trong tháng qua đã cải thiện đáng kể vốn từ vựng của mình.\n\n2. **Improve** your listening skills by practicing with audio materials.\n   → Để cải thiện kỹ năng nghe, hãy练习使用音频材料练习。\n\n3. The restaurant **improved** its food quality by using fresh ingredients.\n   → Quán ăn đã cải thiện chất lượng món ăn bằng cách sử dụng nguyên liệu tươi."
+ },
+ {
+  "feature": "examples",
+  "word": "begin",
+  "meaning": "bắt đầu",
+  "version": "old",
+  "seconds": 4.5,
+  "ok": true,
+  "checks": {
+   "has_word": true,
+   "has_vi": true,
+   "not_empty": true,
+   "bold_word": true,
+   "has_translation": true,
+   "meaning_ok": true
+  },
+  "output": "1. **Begin** your presentation with a brief introduction to set the tone for the rest of the session.\n   → **Bắt đầu** bài phát biểu bằng một lời giới thiệu ngắn gọn để tạo không khí cho phần còn lại của buổi họp.\n\n2. **Begin** the project immediately to ensure it is completed on time.\n   → **Bắt đầu** dự án ngay để đảm bảo rằng nó hoàn thành đúng thời hạn.\n\n3. **Begin** your homework assignment by reviewing the course material and identifying key points.\n   → **Bắt đầu** bài tập về nhà của bạn bằng cách xem lại nội dung khóa học và xác định các điểm chính."
+ },
+ {
+  "feature": "examples",
+  "word": "begin",
+  "meaning": "bắt đầu",
+  "version": "new",
+  "seconds": 3.66,
+  "ok": true,
+  "checks": {
+   "has_word": true,
+   "has_vi": true,
+   "not_empty": true,
+   "bold_word": true,
+   "has_translation": true,
+   "meaning_ok": true
+  },
+  "output": "1. She **begged** the shopkeeper for a discount.\n   → Cô ấy đã xin cửa hàng cho giảm giá.\n   \n2. He **began** his career as a teacher.\n   → Anh ấy đã bắt đầu sự nghiệp của mình là một giáo viên.\n   \n3. **Begin**ing tomorrow, I will be working from home.\n   → Từ明天, tôi sẽ làm việc tại nhà."
+ },
+ {
+  "feature": "synonyms",
+  "word": "bank",
+  "meaning": "ngân hàng",
+  "version": "old",
+  "seconds": 6.54,
+  "ok": true,
+  "checks": {
+   "has_word": true,
+   "has_vi": true,
+   "not_empty": true,
+   "has_vs": true
+  },
+  "output": "\"Từ bank trong tiếng Anh có nhiều nghĩa khác nhau dựa theo ngữ cảnh sử dụng. Chúng tôi sẽ xem xét 3 từ đồng nghĩa phổ biến nhất của \"bank\": bank, shore, và counter.\n\n1. Bank: Đây là từ phổ biến nhất và có nhiều ý nghĩa nhất. Nó có thể chỉ một nơi ở bờ sông, biển, hoặc hồ, nơi người ta có thể đi bộ hoặc đứng. Ví dụ: \"Tôi thường đi bộ đến bank để mua thức ăn nhanh.\" \n\n2. Shore: Từ này có nghĩa là bờ biển, bờ sông, hoặc bờ hồ. Ví dụ: \"Tôi muốn đi dạo trên shore để tận hưởng không khí mát mẻ.\" \n\n3. Counter: Đây là từ được sử dụng trong các cửa hàng, tiệm tạp hóa, hoặc nhà hàng. Nó chỉ nơi mà nhân viên bán hàng đứng để phục vụ khách hàng. Ví dụ: \"Tôi phải đi đến counter để thanh toán hóa đơn.\"\n\nNhư vậy, \"bank\" trong tiếng Anh có thể thay thế bằng \"shore\" hoặc \"counter\" trong một số ngữ cảnh, nhưng \"bank\" vẫn là từ phổ biến nhất và có nhiều ý nghĩa nhất."
+ },
+ {
+  "feature": "synonyms",
+  "word": "bank",
+  "meaning": "ngân hàng",
+  "version": "new",
+  "seconds": 3.75,
+  "ok": true,
+  "checks": {
+   "has_word": true,
+   "has_vi": true,
+   "not_empty": true,
+   "has_vs": true
+  },
+  "output": "- **bank** vs **bank**: \"bank\" trong tiếng Anh có nghĩa là \"ngân hàng\", trong tiếng Việt cũng chính là \"ngân hàng\". Trong ngữ cảnh này, \"bank\" không có sự khác biệt nào về nghĩa, chỉ khác về cách phát âm và viết tắt. \n\nVí dụ:\n- big: Anh ấy có một ý tưởng lớn.\n- bank: Anh ấy có một ngân hàng."
+ },
+ {
+  "feature": "synonyms",
+  "word": "book",
+  "meaning": "đặt chỗ, đặt trước",
+  "version": "old",
+  "seconds": 6.06,
+  "ok": true,
+  "checks": {
+   "has_word": true,
+   "has_vi": true,
+   "not_empty": true,
+   "has_vs": true
+  },
+  "output": "Từ \"book\" trong tiếng Anh có nhiều đồng nghĩa khác nhau, tùy thuộc vào ngữ cảnh sử dụng. Dưới đây là một số ví dụ phổ biến:\n\n1. **Schedule**: \"Tôi đã đặt lịch với bác sĩ vào thứ Ba.\" Đây là cách sử dụng \"book\" để chỉ việc đặt lịch hẹn, thường dùng trong ngữ cảnh hẹn hò, khám chữa bệnh.\n\n2. **Reservation**: \"Tôi đã đặt phòng khách sạn từ tháng tới.\" Đây là cách sử dụng \"book\" để chỉ việc đặt chỗ, thường dùng trong ngữ cảnh đặt phòng khách sạn, tàu xe, vé máy bay.\n\n3. **Register**: \"Tôi đã đăng ký lớp học tiếng Anh vào tuần sau.\" Đây là cách sử dụng \"book\" để chỉ việc đăng ký tham gia, thường dùng trong ngữ cảnh đăng ký lớp học, hội thảo, sự kiện.\n\nCác ví dụ cụ thể:\n- Schedule: Tôi đã schedule cuộc họp với quản lý vào ngày 15.\n- Reservation: Tôi đã đặt phòng khách sạn trong tuần tới.\n- Register: Tôi đã register cho lớp học tiếng Anh vào tuần sau."
+ },
+ {
+  "feature": "synonyms",
+  "word": "book",
+  "meaning": "đặt chỗ, đặt trước",
+  "version": "new",
+  "seconds": 4.58,
+  "ok": true,
+  "checks": {
+   "has_word": true,
+   "has_vi": true,
+   "not_empty": true,
+   "has_vs": true
+  },
+  "output": "- **book** vs **reserve**: \"Book\" có nghĩa là đặt chỗ hoặc đặt trước, trong khi \"reserve\" có nghĩa là giữ chỗ hoặc bảo quản. \n\n  • Book: Anh muốn book một phòng tại khách sạn.\n  • Reserve: Anh muốn reserve một phòng tại khách sạn.\n\n- **book** vs **schedule**: \"Book\" thường liên quan đến việc đặt lịch hoặc thời gian, trong khi \"schedule\" liên quan đến việc lập kế hoạch hoặc sắp xếp thời gian.\n\n  • Book: Anh muốn book một buổi hẹn với bác sĩ.\n  • Schedule: Anh muốn schedule một buổi hẹn với bác sĩ."
+ },
+ {
+  "feature": "synonyms",
+  "word": "light",
+  "meaning": "nhẹ",
+  "version": "old",
+  "seconds": 6.49,
+  "ok": true,
+  "checks": {
+   "has_word": true,
+   "has_vi": true,
+   "not_empty": true,
+   "has_vs": true
+  },
+  "output": "Từ \"light\" có thể được thay thế bằng các từ như \"mát mẻ\", \"mềm mại\", và \"mỏng manh\". \n\n1. \"Mát mẻ\" - ví dụ: Cô ấy cảm thấy mát mẻ sau khi tắm.\n2. \"Mềm mại\" - ví dụ: Tôi thích mặc quần áo mềm mại.\n3. \"Mỏng manh\" - ví dụ: Cô ấy đang cố gắng giữ mỏng manh mối quan hệ với anh ấy.\n\nTuy nhiên, \"light\" còn có nghĩa khác biệt, đó là \"sáng\", \"nhiều năng lượng\", \"lành mạnh\", \"mềm mại\", \"mỏng manh\", \"sáng sủa\", \"mềm mại\", \"mỏng manh\", \"sáng sủa\", \"mềm mại\", \"mỏng manh\", \"sáng sủa\", \"mềm mại\", \"mỏng manh\". \n\nVí dụ: \"Sáng\" - Mặt trời đã lên, sáng sủa và ấm áp. \"Nhiều năng lượng\" - Cô ấy rất năng động và có nhiều năng lượng. \"Lành mạnh\" - Anh ấy rất mạnh mẽ và kiên cường."
+ },
+ {
+  "feature": "synonyms",
+  "word": "light",
+  "meaning": "nhẹ",
+  "version": "new",
+  "seconds": 4.23,
+  "ok": true,
+  "checks": {
+   "has_word": true,
+   "has_vi": true,
+   "not_empty": true,
+   "has_vs": true
+  },
+  "output": "- **light** vs **mềm**: \"light\" thường dùng trong ngữ cảnh cụ thể, \"mềm\" thì rộng rãi hơn.\n  • light: Có một cuốn sách light.\n  • mềm: Cô ấy có một giọng nói mềm mại.\n\n- **light** vs **mỏng**: \"light\" có nghĩa là nhẹ, \"mỏng\" có nghĩa là mỏng mảnh.\n  • light: Mình muốn mua một chiếc váy light.\n  • mỏng: Tôi cần một chiếc áo mỏng để mặc vào buổi sáng."
+ },
+ {
+  "feature": "synonyms",
+  "word": "match",
+  "meaning": "trận đấu",
+  "version": "old",
+  "seconds": 7.24,
+  "ok": true,
+  "checks": {
+   "has_word": true,
+   "has_vi": true,
+   "not_empty": true,
+   "has_vs": true
+  },
+  "output": "Từ \"match\" trong tiếng Anh có thể được hiểu và sử dụng với nhiều nghĩa khác nhau, tùy thuộc vào ngữ cảnh. Dưới đây là một số nghĩa phổ biến và ví dụ ngắn cho mỗi nghĩa:\n\n1. Match (đối chiếu, tương xứng):\n- Ví dụ: \"Her outfit doesn't match her shoes.\" (Quần áo của cô ấy không hợp với đôi giày của cô ấy).\n\n2. Match (sự kết hợp):\n- Ví dụ: \"The colors in the room don't match.\" (Những màu sắc trong phòng không hợp với nhau).\n\n3. Match (đối đầu, so sánh):\n- Ví dụ: \"The two teams are evenly matched.\" (Những hai đội bóng này cân bằng, không thể phân thắng bại).\n\n4. Match (đối chiếu, tương đương):\n- Ví dụ: \"This pen matches the one I have.\" (Bút này tương đương với bút tôi có).\n\n5. Match (đối chiếu, tương tự):\n- Ví dụ: \"The two dresses match.\" (Đôi váy này tương tự với nhau).\n\n6. Match (đối chiếu, phù hợp):\n- Ví dụ: \"Her outfit matches her personality.\" (Quần áo của cô ấy phù hợp với tính cách của cô ấy).\n\nNhư vậy, \"match\" có thể diễn tả nhiều ý nghĩa khác nhau, tùy theo ngữ cảnh sử dụng."
+ },
+ {
+  "feature": "synonyms",
+  "word": "match",
+  "meaning": "trận đấu",
+  "version": "new",
+  "seconds": 4.7,
+  "ok": true,
+  "checks": {
+   "has_word": true,
+   "has_vi": true,
+   "not_empty": true,
+   "has_vs": true
+  },
+  "output": "- **match** vs **battle**: \"match\" có nghĩa là trận đấu, trong khi \"battle\" có nghĩa là cuộc chiến. \n  • match: An exciting match between two top teams.\n  • battle: A fierce battle for control of the city.\n\n- **match** vs **fit**: \"Match\" trong ngữ cảnh tiếng Anh thường liên quan đến sự phù hợp về hình thức hoặc tính chất. \"Fit\" cũng có nghĩa tương tự, nhưng có thể được sử dụng trong nhiều ngữ cảnh hơn, từ việc phù hợp về hình thể đến việc phù hợp về ý nghĩa.\n  • match: The shoes don't match with her outfit.\n  • fit: The new coat fits me well."
+ },
+ {
+  "feature": "synonyms",
+  "word": "present",
+  "meaning": "trình bày, thuyết trình",
+  "version": "old",
+  "seconds": 6.55,
+  "ok": true,
+  "checks": {
+   "has_word": true,
+   "has_vi": true,
+   "not_empty": true,
+   "has_vs": true
+  },
+  "output": "Từ \"present\" trong tiếng Anh có thể có một số nghĩa khác nhau dựa trên ngữ cảnh sử dụng. Dưới đây là một số từ đồng nghĩa phổ biến và ví dụ ngắn cho mỗi từ:\n\n1. **Present**: Có nghĩa là ở đây, hiện tại, hoặc là người biểu diễn trong một buổi biểu diễn. Ví dụ: \"Anh ấy đã đến buổi tiệc, anh ấy là người biểu diễn trong buổi biểu diễn nhạc cụ.\"\n\n2. **Appear**: Có nghĩa là xuất hiện hoặc hiển thị. Ví dụ: \"Anh ấy đã xuất hiện trong buổi diễn nhạc cụ và biểu diễn một số bài hát.\"\n\n3. **Appear**: Có nghĩa là xuất hiện hoặc xuất hiện trong một sự kiện hoặc cuộc họp. Ví dụ: \"Anh ấy đã xuất hiện trong buổi họp mặt và chia sẻ về dự án mới.\"\n\nTất cả những từ này đều có nghĩa là người đó xuất hiện hoặc hiển thị ở một nơi hoặc trong một sự kiện, nhưng có sự khác biệt về ngữ cảnh sử dụng. \"Present\" thường liên quan đến việc xuất hiện trong một sự kiện hoặc buổi biểu diễn, trong khi \"appear\" có thể được sử dụng rộng rãi hơn để chỉ xuất hiện ở bất kỳ nơi nào."
+ },
+ {
+  "feature": "synonyms",
+  "word": "present",
+  "meaning": "trình bày, thuyết trình",
+  "version": "new",
+  "seconds": 4.63,
+  "ok": true,
+  "checks": {
+   "has_word": true,
+   "has_vi": true,
+   "not_empty": true,
+   "has_vs": true
+  },
+  "output": "- **present** vs **give**: \"present\" nhấn mạnh vào việc đưa ra một vật phẩm hoặc vật chất, trong khi \"give\" nhấn mạnh vào việc chuyển giao hoặc cung cấp một hành vi hoặc ý định.\n  • present: An event organizer gave a present to each participant.\n  • give: The teacher gave a lecture to the class.\n\n- **present** vs **show**: \"present\" có thể bao gồm cả việc đưa ra và việc diễn ra, trong khi \"show\" chỉ nhấn mạnh vào việc diễn ra hoặc trình bày một sự kiện.\n  • present: The teacher presented the lesson to the class.\n  • show: The teacher showed the lesson to the class."
+ },
+ {
+  "feature": "synonyms",
+  "word": "well",
+  "meaning": "giếng nước",
+  "version": "old",
+  "seconds": 5.87,
+  "ok": false,
+  "checks": {
+   "has_word": true,
+   "has_vi": true,
+   "not_empty": true,
+   "has_vs": false
+  },
+  "output": "\"Từ well\" trong tiếng Anh có thể được thay thế bằng các từ như \"good\", \"fine\", \"okay\", \"OK\", \"fine\", \"alright\", \"great\" tùy thuộc vào ngữ cảnh và mức độ tích cực. \n\n1. \"Good\" là từ đồng nghĩa phổ biến nhất của \"well\". Ví dụ: \"I'm feeling good today.\" (Tôi cảm thấy tốt hôm nay.)\n2. \"Fine\" cũng là từ đồng nghĩa của \"well\". Ví dụ: \"It's a fine day to go for a walk.\" (Đây là một ngày tốt để đi dạo.)\n3. \"Okay\" hoặc \"OK\" là từ đồng nghĩa của \"well\" trong ngữ cảnh thông thường. Ví dụ: \"It's okay to take a break.\" (Được phép nghỉ ngơi.) \n\nNgoài ra, \"well\" còn có nghĩa cụ thể hơn trong ngữ cảnh y tế hoặc sức khỏe, ví dụ: \"He's doing well in his recovery.\" (Anh ấy đang hồi phục tốt.)"
+ },
+ {
+  "feature": "synonyms",
+  "word": "well",
+  "meaning": "giếng nước",
+  "version": "new",
+  "seconds": 4.46,
+  "ok": true,
+  "checks": {
+   "has_word": true,
+   "has_vi": true,
+   "not_empty": true,
+   "has_vs": true
+  },
+  "output": "- **good** vs **well**: \"good\" dùng để chỉ tính chất, \"well\" dùng để chỉ cách làm việc.\n  • good: An excellent performance, you did a good job.\n  • well: He sang well, his voice was very clear.\n\n- **fine** vs **good**:\n  • fine: The weather is fine, we can go for a walk.\n  • good: The food is good, I enjoyed it very much.\n\n- **okay** vs **good**:\n  • okay: Everything is okay, we can proceed with the plan.\n  • good: The presentation was good, it was informative and engaging."
+ },
+ {
+  "feature": "synonyms",
+  "word": "improve",
+  "meaning": "cải thiện",
+  "version": "old",
+  "seconds": 5.53,
+  "ok": false,
+  "checks": {
+   "has_word": true,
+   "has_vi": true,
+   "not_empty": true,
+   "has_vs": false
+  },
+  "output": "\"Improve\" trong tiếng Anh có nghĩa là cải thiện, nâng cao chất lượng, hiệu suất. Một số từ đồng nghĩa phổ biến của \"improve\" bao gồm:\n\n1. Enhance: Đây là cách nói ngắn gọn hơn để nói về việc cải thiện hoặc tăng cường một điều gì đó. Ví dụ: Enhance the quality of your work.\n2. Amplify: Đồng nghĩa với \"tăng cường\", \"bình phong\". Ví dụ: Amplify the sound of the music.\n3. Elevate: Có nghĩa là nâng cao, tăng lên. Ví dụ: Elevate your mood by spending time in nature.\n\nNhư vậy, \"improve\" là một động từ mạnh mẽ, nhấn mạnh vào sự thay đổi tích cực, trong khi \"enhance\", \"amplify\", và \"elevate\" đều có nghĩa là tăng cường, nhưng cách diễn đạt có thể thay đổi một chút."
+ },
+ {
+  "feature": "synonyms",
+  "word": "improve",
+  "meaning": "cải thiện",
+  "version": "new",
+  "seconds": 4.86,
+  "ok": true,
+  "checks": {
+   "has_word": true,
+   "has_vi": true,
+   "not_empty": true,
+   "has_vs": true
+  },
+  "output": "- **improve** vs **enhance**: \"improve\" nhấn mạnh vào quá trình cải thiện, còn \"enhance\" nhấn mạnh vào việc tăng cường hoặc làm cho tốt hơn một điều gì đó.\n  • improve: An effective way to improve your English is to practice speaking every day.\n  • enhance: Enhancing your vocabulary can greatly enhance your ability to communicate in English.\n\n- **improve** vs **rectify**: \"improve\" chỉ đơn giản là cải thiện hoặc làm tốt hơn, còn \"rectify\" nhấn mạnh vào việc sửa chữa hoặc giải quyết một vấn đề.\n  • improve: We need to improve our study habits to get better grades.\n  • rectify: It is important to rectify the mistakes in our work to ensure accuracy."
+ },
+ {
+  "feature": "synonyms",
+  "word": "begin",
+  "meaning": "bắt đầu",
+  "version": "old",
+  "seconds": 5.89,
+  "ok": false,
+  "checks": {
+   "has_word": true,
+   "has_vi": true,
+   "not_empty": true,
+   "has_vs": false
+  },
+  "output": "\"Begin\" có nghĩa là bắt đầu một hoạt động hoặc sự kiện. Một số từ đồng nghĩa phổ biến của \"begin\" gồm:\n\n1. 开始 (khoái chiế): Ví dụ: \"Anh bắt đầu học tiếng Anh từ hôm nay.\"\n   - Đây là cách nói phổ biến trong tiếng Việt, diễn đạt ý nghĩa bắt đầu một hành trình học tập.\n\n2. 开始 (khoai chye): Ví dụ: \"Học sinh bắt đầu học bài mới vào buổi sáng.\"\n   - Cách diễn đạt này gần giống với \"begin\" trong tiếng Anh, chỉ sự khởi đầu của một hoạt động.\n\n3. 开始 (khoai chye): Ví dụ: \"Chúng tôi bắt đầu cuộc họp vào lúc 10 giờ sáng.\"\n   - Đây là cách diễn đạt thông dụng trong tiếng Việt, mô tả sự khởi đầu của một sự kiện.\n\nCác từ trên đều diễn đạt ý nghĩa bắt đầu một hành động hay sự kiện, nhưng cách diễn đạt cụ thể có thể thay đổi tùy ngữ cảnh."
+ },
+ {
+  "feature": "synonyms",
+  "word": "begin",
+  "meaning": "bắt đầu",
+  "version": "new",
+  "seconds": 3.17,
+  "ok": true,
+  "checks": {
+   "has_word": true,
+   "has_vi": true,
+   "not_empty": true,
+   "has_vs": true
+  },
+  "output": "- **begin** vs **bắt đầu**: \"begin\" có tính chất nhẹ nhàng, \"bắt đầu\" thì mạnh mẽ hơn.\n  • begin: An interesting story begins here.\n  • bắt đầu: Một câu chuyện thú vị bắt đầu ở đây."
+ },
+ {
+  "feature": "usage",
+  "word": "bank",
+  "meaning": "ngân hàng",
+  "version": "old",
+  "seconds": 8.61,
+  "ok": true,
+  "checks": {
+   "has_word": true,
+   "has_vi": true,
+   "not_empty": true
+  },
+  "output": "Từ \"bank\" trong ngữ pháp tiếng Anh có thể đi với các giới từ như \"on\", \"in\", \"at\", \"with\", \"of\". Tuy nhiên, \"bank\" thường được sử dụng với giới từ \"on\" và \"in\" trong cấu trúc ngữ pháp tiếng Anh.\n\n1. \"On the bank\" và \"In the bank\" thường được sử dụng để chỉ một bên của một con sông, con kênh hoặc một bờ biển. Ví dụ: \"I like to walk on the bank of the river\" (Tôi thích đi dạo trên bờ sông).\n\n2. \"At the bank\" và \"In the bank\" cũng có thể được sử dụng để chỉ một địa điểm cụ thể, ví dụ như một ngân hàng hoặc một địa điểm cố định. Ví dụ: \"I'm going to the bank to deposit my money\" (Tôi sẽ đến ngân hàng để gửi tiền).\n\nLỗi thường gặp khi sử dụng từ \"bank\" trong ngữ pháp tiếng Anh bao gồm:\n- Sử dụng \"bank\" thay vì \"bank\" trong ngữ cảnh không đúng. Ví dụ: \"I'm going to the bank to deposit my money\" thay vì \"I'm going to the bank to deposit my money\" (Lỗi: \"bank\" nên được thay bằng \"bank\").\n- Sử dụng \"bank\" không chính xác trong ngữ cảnh. Ví dụ: \"I'm going to the bank to deposit my money\" nên được sử dụng khi đang nói về một ngân hàng, không phải một con sông hoặc bờ biển.\n\nVí dụ:\n- \"I like to sit on the bank of the river and read a book\" (Tôi thích ngồi trên bờ sông và đọc sách).\n- \"I'm going to the bank to withdraw some money\" (Tôi sẽ đến ngân hàng để rút tiền)."
+ },
+ {
+  "feature": "usage",
+  "word": "bank",
+  "meaning": "ngân hàng",
+  "version": "new",
+  "seconds": 3.61,
+  "ok": false,
+  "checks": {
+   "has_word": false,
+   "has_vi": true,
+   "not_empty": true
+  },
+  "output": "**Cấu trúc:** use **in** + noun\n**Lỗi hay gặp:** nói \"use of\" là sai.\n**Ví dụ:** Tôi sử dụng máy tính trong học tập. (Sai: Tôi sử dụng máy tính của học tập)\n- Sử dụng đúng: Tôi sử dụng máy tính trong học tập.\n- Lỗi thường gặp: Tôi sử dụng máy tính của học tập."
+ },
+ {
+  "feature": "usage",
+  "word": "book",
+  "meaning": "đặt chỗ, đặt trước",
+  "version": "old",
+  "seconds": 8.85,
+  "ok": true,
+  "checks": {
+   "has_word": true,
+   "has_vi": true,
+   "not_empty": true
+  },
+  "output": "Từ \"book\" trong tiếng Anh có nhiều nghĩa và sử dụng trong ngữ pháp khác nhau. Dưới đây là một số thông tin về cách sử dụng từ \"book\" trong ngữ pháp tiếng Anh, các cấu trúc phổ biến, lỗi thường gặp và ví dụ minh họa.\n\n1. Từ \"book\" thường đi với các giới từ như \"for\", \"with\", \"to\", \"about\", \"in\", \"on\", \"of\", \"at\", \"with\", \"for\", \"by\", \"in\", \"of\", \"from\", \"to\", \"about\", \"for\", \"to\", \"with\", \"in\", \"on\", \"of\", \"from\", \"to\", \"with\", \"in\", \"on\", \"of\", \"from\", \"to\", \"with\", \"in\", \"on\", \"of\", \"from\", \"to\", \"with\", \"in\", \"on\", \"of\", \"from\", \"to\", \"with\", \"in\", \"on\", \"of\", \"from\", \"to\", \"with\", \"in\", \"on\", \"of\", \"from\", \"to\", \"with\", \"in\", \"on\", \"of\", \"from\", \"to\", \"with\", \"in\", \"on\", \"of\", \"from\", \"to\", \"with\", \"in\", \"on\", \"of\", \"from\", \"to\", \"with\", \"in\", \"on\", \"of\", \"from\", \"to\", \"with\", \"in\", \"on\", \"of\", \"from\", \"to\", \"with\", \"in\", \"on\", \"of\", \"from\", \"to\", \"with\", \"in\", \"on\", \"of\", \"from\", \"to\", \"with\", \"in\", \"on\", \"of\", \"from\", \"to\", \"with\", \"in\", \"on\", \"of\", \"from\", \"to\", \""
+ },
+ {
+  "feature": "usage",
+  "word": "book",
+  "meaning": "đặt chỗ, đặt trước",
+  "version": "new",
+  "seconds": 4.01,
+  "ok": true,
+  "checks": {
+   "has_word": true,
+   "has_vi": true,
+   "not_empty": true
+  },
+  "output": "**Cấu trúc:** book **up** (đặt trước)\n**Lỗi hay gặp:** người ta hay lầm tưởng là \"book up\" (đặt chỗ) thay vì \"book up\" (đặt trước).\n**Ví dụ:** \n- Không đúng: \"I need to book up the room for the meeting.\" (Đây là lỗi, nên là \"book up\" để chỉ việc đặt trước chỗ cho sự kiện.)\n- Đúng: \"I need to book up the room for the meeting.\""
+ },
+ {
+  "feature": "usage",
+  "word": "light",
+  "meaning": "nhẹ",
+  "version": "old",
+  "seconds": 6.27,
+  "ok": true,
+  "checks": {
+   "has_word": true,
+   "has_vi": true,
+   "not_empty": true
+  },
+  "output": "Từ \"light\" trong ngữ pháp tiếng Anh thường đi với giới từ \"in\" và \"of\". Ví dụ: light in the room, light of the moon. \n\nCác cấu trúc ngữ pháp phổ biến:\n1. Light in/on/off the switch: Đèn được bật/tắt/giữa nút.\n2. Light in/on the wall: Đèn được bật/tắt trên lan can.\n3. Light in/on the table: Đèn được bật/tắt trên bàn.\n\nLỗi sai thường gặp:\n1. Không sử dụng \"in\" hoặc \"of\" khi sử dụng \"light\" trong ngữ pháp tiếng Anh.\n2. Sử dụng \"light\" không đúng ngữ cảnh, ví dụ: \"The sun is a light in the sky\" là sai, đúng là \"The sun is a light in the sky\" trong ngữ cảnh sáng tạo, nhưng trong ngữ cảnh thực tế, \"The sun is a light source in the sky\" là chính xác hơn.\n\nVí dụ:\n1. Light in/on the wall: Đèn được bật/tắt trên lan can.\n2. Light in/on the table: Đèn được bật/tắt trên bàn."
+ },
+ {
+  "feature": "usage",
+  "word": "light",
+  "meaning": "nhẹ",
+  "version": "new",
+  "seconds": 3.81,
+  "ok": false,
+  "checks": {
+   "has_word": false,
+   "has_vi": true,
+   "not_empty": true
+  },
+  "output": "**Cấu trúc:** rely **on** + noun\n**Lỗi hay gặp:** thường gặp lỗi \"rely of\" thay thế cho \"rely on\".\n**Ví dụ:** Chúng ta cần reliance **on** sự hỗ trợ từ bạn. (đúng: We need reliance on your support.)\n**Ví dụ:** An error in grammar often leads to misunderstandings. (đúng: Một lỗi trong ngữ pháp thường dẫn đến hiểu lầm.)"
+ },
+ {
+  "feature": "usage",
+  "word": "match",
+  "meaning": "trận đấu",
+  "version": "old",
+  "seconds": 6.72,
+  "ok": true,
+  "checks": {
+   "has_word": true,
+   "has_vi": true,
+   "not_empty": true
+  },
+  "output": "Từ \"match\" trong ngữ pháp tiếng Anh thường đi với các giới từ \"to\" và \"with\". Dưới đây là các cấu trúc ngữ pháp phổ biến và lỗi sai thường gặp khi sử dụng từ \"match\".\n\n1. Cấu trúc phổ biến:\n- Match to: Thường dùng để chỉ sự phù hợp giữa hai hoặc nhiều thứ.\nVí dụ: \"The shirt matches to the skirt perfectly.\" (Áo vest phù hợp với váy hoàn hảo.)\n- Match with: Thường dùng để chỉ sự tương đồng hoặc sự kết hợp giữa một thứ và một thứ khác.\nVí dụ: \"The necklace matches with the dress.\" (Đồng hồ kết hợp với váy.)\n\n2. Lỗi sai thường gặp:\n- Sử dụng sai \"match\" với \"with\" hoặc \"to\": \"The shirt matches with the skirt.\" (Đây là lỗi, nên là \"The shirt matches to the skirt.\")\n- Sử dụng sai \"match\" với \"to\" hoặc \"with\": \"The shirt matches to the dress.\" (Đây là lỗi, nên là \"The shirt matches with the dress.\")\n\nMỗi cấu trúc đều có ý nghĩa và ngữ cảnh cụ thể, và việc sử dụng chính xác từ \"match\" có thể giúp tăng cường sự chính xác và thuyết phục trong giao tiếp bằng tiếng Anh."
+ },
+ {
+  "feature": "usage",
+  "word": "match",
+  "meaning": "trận đấu",
+  "version": "new",
+  "seconds": 3.36,
+  "ok": true,
+  "checks": {
+   "has_word": true,
+   "has_vi": true,
+   "not_empty": true
+  },
+  "output": "**Cấu trúc:** match **up** với + noun\n**Lỗi hay gặp:** người học thường viết \"match up to\" là sai.\n**Ví dụ:** Các câu hỏi cần được match up với đáp án chính xác. \n- Hoặc: Cần phải match up các số liệu thống kê để đảm bảo chính xác."
+ },
+ {
+  "feature": "usage",
+  "word": "present",
+  "meaning": "trình bày, thuyết trình",
+  "version": "old",
+  "seconds": 8.81,
+  "ok": true,
+  "checks": {
+   "has_word": true,
+   "has_vi": true,
+   "not_empty": true
+  },
+  "output": "Từ \"present\" trong ngữ pháp tiếng Anh có nhiều nghĩa và thường đi kèm với các giới từ khác nhau. Dưới đây là một số cách sử dụng và cấu trúc phổ biến của từ \"present\":\n\n1. Từ \"present\" có thể dùng làm động từ và cũng có thể làm danh từ. Khi dùng làm động từ, \"present\" có nghĩa là \"cho tặng\" hoặc \"đặt ở chỗ nào đó\". \n\n- Đi kèm với giới từ \"in\" khi dùng làm động từ: \"Please present the book to me.\" (Xin vui lòng cho tôi cuốn sách này.)\n- Đi kèm với giới từ \"at\" khi dùng làm động từ: \"Present the book at the front of the class.\" (Đặt cuốn sách ở phía trước lớp.)\n- Đi kèm với giới từ \"to\" khi dùng làm động từ: \"Present the book to the teacher.\" (Cho thầy cô cuốn sách này.)\n\n2. \"Present\" cũng có thể dùng làm danh từ, và có nghĩa là \"người đang ở chỗ này\" hoặc \"người đang ở chỗ đó\". \n\n- \"Present\" có thể đi kèm với giới từ \"in\" hoặc \"at\" khi dùng làm danh từ: \"The present speaker is very knowledgeable.\" (Người thuyết trình hiện tại rất thông minh.)\n- \"Present\" có thể đi kèm với giới từ \"to\" khi dùng làm danh từ: \"The present speaker is the president of the company.\" (Người thuyết trình hiện tại là chủ tịch công ty.)\n\nLỗi thường gặp khi sử dụng từ \"present\" có thể bao gồm việc sử dụng sai giới từ hoặc sai nghĩa của từ này. Ví dụ, \"present\" không phải lúc nào cũng có nghĩa là \"người đang ở chỗ này\" hoặc \"người đang ở chỗ đó\". \n\n- Ví dụ sai: \"Present the book to the teacher.\" (Đây là sai vì \""
+ },
+ {
+  "feature": "usage",
+  "word": "present",
+  "meaning": "trình bày, thuyết trình",
+  "version": "new",
+  "seconds": 3.45,
+  "ok": true,
+  "checks": {
+   "has_word": true,
+   "has_vi": true,
+   "not_empty": true
+  },
+  "output": "**Cấu trúc:** present **to** + noun\n**Lỗi hay gặp:** thường mắc phải là sử dụng \"presenting to\" thay vì \"present to\".\n**Ví dụ:** Ông sẽ trình bày bài thuyết trình đến ban giám khảo. (present to)\nÔng đã thuyết trình cho nhóm sinh viên của mình. (present to)"
+ },
+ {
+  "feature": "usage",
+  "word": "well",
+  "meaning": "giếng nước",
+  "version": "old",
+  "seconds": 8.75,
+  "ok": true,
+  "checks": {
+   "has_word": true,
+   "has_vi": true,
+   "not_empty": true
+  },
+  "output": "Từ \"well\" trong ngữ pháp tiếng Anh thường đi với các giới từ sau: \"with\", \"as\", \"by\", \"in\", \"through\", \"without\", \"into\", \"out of\", \"for\", \"to\", \"at\", \"on\", \"under\", \"above\", \"between\", \"among\", \"within\", \"against\", \"into\", \"throughout\", \"with\", \"without\", \"with\", \"without\", \"with\", \"without\", \"with\", \"without\", \"with\", \"without\", \"with\", \"without\", \"with\", \"without\", \"with\", \"without\", \"with\", \"without\", \"with\", \"without\", \"with\", \"without\", \"with\", \"without\", \"with\", \"without\", \"with\", \"without\", \"with\", \"without\", \"with\", \"without\", \"with\", \"without\", \"with\", \"without\", \"with\", \"without\", \"with\", \"without\", \"with\", \"without\", \"with\", \"without\", \"with\", \"without\", \"with\", \"without\", \"with\", \"without\", \"with\", \"without\", \"with\", \"without\", \"with\", \"without\", \"with\", \"without\", \"with\", \"without\", \"with\", \"without\", \"with\", \"without\", \"with\", \"without\", \"with\", \"without\", \"with\", \"without\", \"with\", \"without\", \"with\", \"without\", \"with\", \"without\", \"with\", \"without\", \"with\", \"without\", \"with\", \"without\", \"with\", \"without\", \"with\", \"without\", \"with\", \"without\", \"with\", \"without\", \"with\", \"without\", \"with\", \"without\", \"with\", \"without\", \"with\", \"without\", \"with\", \"without\", \"with\", \"without\", \"with\", \"without\", \"with\", \"without\", \""
+ },
+ {
+  "feature": "usage",
+  "word": "well",
+  "meaning": "giếng nước",
+  "version": "new",
+  "seconds": 3.77,
+  "ok": false,
+  "checks": {
+   "has_word": false,
+   "has_vi": true,
+   "not_empty": true
+  },
+  "output": "**Cấu trúc:** rely **on** + noun\n**Lỗi hay gặp:** thường gặp lỗi \"rely of\" thay thế cho \"rely on\".\n**Ví dụ:** An expert relies on research for accurate information. (Đối lập: An expert relies of research for accurate information - Lỗi)\nHoặc: I rely on my friend for advice. (Đối lập: I rely of my friend for advice - Lỗi)"
+ },
+ {
+  "feature": "usage",
+  "word": "improve",
+  "meaning": "cải thiện",
+  "version": "old",
+  "seconds": 7.55,
+  "ok": true,
+  "checks": {
+   "has_word": true,
+   "has_vi": true,
+   "not_empty": true
+  },
+  "output": "Từ \"improve\" trong ngữ pháp tiếng Anh thường đi kèm với giới từ \"in\" hoặc \"by\". Dưới đây là một số cấu trúc phổ biến và các lỗi thường gặp khi sử dụng từ \"improve\".\n\n1. Từ \"improve\" đi kèm với giới từ \"in\" hoặc \"by\":\n- Improving one's English skills\n- Improving by reading more books\n- Improving in math skills through practice\n\nLỗi thường gặp khi sử dụng từ \"improve\":\n- Sử dụng \"improve\" thay thế cho từ \"better\" trong câu như: \"I am improving my English better.\" (Đúng: \"I am improving my English.\")\n- Sử dụng \"improve\" cho các động từ không thể cải thiện như: \"I can improve my reading speed.\" (Đúng: \"I can improve my reading skills.\")\n\n2. Ví dụ:\n- Improving in math skills through practice: \"Tôi muốn cải thiện kỹ năng toán của mình thông qua việc thực hành.\"\n- Improving one's English skills: \"Tôi muốn cải thiện kỹ năng tiếng Anh của mình.\"\n\n3. Dùng \"improve\" trong câu:\n- \"She is improving her English by watching English movies.\"\n- \"The company is improving its customer service by providing more customer support options.\"\n\nTrong ngữ cảnh học tiếng Anh, việc cải thiện kỹ năng là điều quan trọng. Bạn nên tìm cách cải thiện kỹ năng của mình bằng cách đọc nhiều, thực hành viết và nói, và tham gia các khóa học tiếng Anh."
+ },
+ {
+  "feature": "usage",
+  "word": "improve",
+  "meaning": "cải thiện",
+  "version": "new",
+  "seconds": 3.47,
+  "ok": true,
+  "checks": {
+   "has_word": true,
+   "has_vi": true,
+   "not_empty": true
+  },
+  "output": "**Cấu trúc:** improve **by** + noun\n**Lỗi hay gặp:** người ta thường mắc lỗi \"improve by\" thành \"improve of\".\n**Ví dụ:** An effective way to improve by your speaking skills is to practice regularly.  \n**Ví dụ:** Improving by your writing skills can be enhanced by reading more widely."
+ },
+ {
+  "feature": "usage",
+  "word": "begin",
+  "meaning": "bắt đầu",
+  "version": "old",
+  "seconds": 7.7,
+  "ok": true,
+  "checks": {
+   "has_word": true,
+   "has_vi": true,
+   "not_empty": true
+  },
+  "output": "Từ \"begin\" trong tiếng Anh thường đi kèm với giới từ \"to\" hoặc \"with\". Ví dụ: \"begin with\" hoặc \"begin to do\". \n\nCác cấu trúc ngữ pháp phổ biến bao gồm:\n1. \"Begin with\" - Thường dùng để mở đầu một ý hoặc một đoạn văn.\n   Ví dụ: \"Begin with the end in mind.\" (Đầu tiên hãy nghĩ đến kết quả cuối cùng.)\n2. \"Begin to do\" - Sử dụng để chỉ hành động bắt đầu.\n   Ví dụ: \"I begin to understand the importance of this task.\" (Tôi bắt đầu hiểu tầm quan trọng của công việc này.)\n\nLỗi thường gặp bao gồm việc sử dụng \"begin\" thay cho \"start\" hoặc \"beginning\" thay cho \"starting\". Ví dụ:\n- \"He begins to arrive late.\" (Đây là lỗi, nên là \"He starts to arrive late.\")\n- \"He is beginning to learn.\" (Đây là lỗi, nên là \"He is starting to learn.\")\n\nTrong tiếng Việt, cấu trúc tương tự có thể diễn đạt bằng cách sử dụng từ \"bắt đầu\" hoặc \"bắt đầu học\". Ví dụ:\n- \"Anh bắt đầu học tiếng Anh từ năm ngoái.\" (Anh bắt đầu học tiếng Anh từ năm ngoái.)\n- \"Em bắt đầu đến trường từ hôm nay.\" (Em bắt đầu đến trường từ hôm nay.)\n\nHy vọng những thông tin trên sẽ giúp bạn hiểu rõ hơn về cách sử dụng từ \"begin\" trong ngữ pháp tiếng Anh."
+ },
+ {
+  "feature": "usage",
+  "word": "begin",
+  "meaning": "bắt đầu",
+  "version": "new",
+  "seconds": 3.27,
+  "ok": true,
+  "checks": {
+   "has_word": true,
+   "has_vi": true,
+   "not_empty": true
+  },
+  "output": "**Cấu trúc:** begin **with** + noun\n**Lỗi thường gặp:** người ta thường nói \"begin of\" thay vì \"begin with\".\n**Ví dụ:** Sự kiện quan trọng sẽ bắt đầu với một buổi lễ.  \nBài học sẽ bắt đầu với một phần giới thiệu."
+ }
+]

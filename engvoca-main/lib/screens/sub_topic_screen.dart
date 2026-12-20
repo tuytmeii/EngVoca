@@ -6,6 +6,8 @@ import '../utils/constants.dart';
 import '../widgets/child_topic_card.dart';
 import '../utils/topic_icons.dart';
 import '../widgets/common/skeleton_loader.dart';
+import '../services/subscription_service.dart';
+import '../widgets/paywall_dialog.dart';
 import 'topic_word_list_screen.dart';
 import 'vocabulary_list_screen.dart';
 
@@ -228,6 +230,23 @@ class _SubTopicScreenState extends State<SubTopicScreen> {
               height: 56,
               child: FloatingActionButton.extended(
                 onPressed: () {
+                  final sub = SubscriptionService();
+                  final hasAccessibleChild =
+                      _children.any((c) => sub.canAccessTopic(c.requiredPlan));
+                  if (!sub.canAccessTopic(widget.parentTopic.requiredPlan) &&
+                      !hasAccessibleChild) {
+                    final planLabel = widget.parentTopic.requiredPlan == 'invalid'
+                        ? 'gói hợp lệ'
+                        : sub.topicPlanLabel(widget.parentTopic.requiredPlan);
+                    PaywallDialog.show(
+                      context,
+                      feature: 'topic_${widget.parentTopic.requiredPlan}',
+                      customTitle: 'Chủ đề bị khóa',
+                      customMessage:
+                          'Nâng cấp lên $planLabel để mở khóa "${widget.parentTopic.name}" và bắt đầu học.',
+                    );
+                    return;
+                  }
                   Navigator.push(
                     context,
                     MaterialPageRoute(

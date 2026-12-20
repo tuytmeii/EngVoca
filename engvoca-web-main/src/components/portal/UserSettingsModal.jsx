@@ -3,7 +3,9 @@
 import { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { X, Copy, CheckCircle2, Shield, Crown } from "lucide-react";
+import { X, Copy, CheckCircle2, Shield, Crown, Upload, Loader2 } from "lucide-react";
+import { doc, updateDoc } from "firebase/firestore";
+import { db } from "@/lib/firebase";
 import { useAuth } from "@/lib/AuthContext";
 
 export default function UserSettingsModal({ isOpen, onClose, initialTab = "profile" }) {
@@ -24,6 +26,9 @@ export default function UserSettingsModal({ isOpen, onClose, initialTab = "profi
   const [learningLevel, setLearningLevel] = useState("beginner");
   const [dailyGoal, setDailyGoal] = useState(15);
   const [mounted, setMounted] = useState(false);
+  const [avatarUploading, setAvatarUploading] = useState(false);
+  const [nameEditing, setNameEditing] = useState(false);
+  const [nameDraft, setNameDraft] = useState("");
   const [availableTopics, setAvailableTopics] = useState([]);
 
   useEffect(() => {
@@ -93,10 +98,62 @@ export default function UserSettingsModal({ isOpen, onClose, initialTab = "profi
     }
   }, [userData?.selectedTopics]);
 
+  // Sync name draft khi displayName thay đổi — PHẢI nằm trước `if (!mounted) return null`
+  // để không vi phạm Rules of Hooks (số hook phải giống nhau mọi render).
+  useEffect(() => {
+    setNameDraft(userData?.displayName || user?.displayName || "");
+  }, [userData?.displayName, user?.displayName]);
+
   if (!mounted) return null;
 
   const displayName = userData?.displayName || user?.displayName || user?.email?.split("@")[0] || "User";
   const avatarInitials = displayName.split(" ").map(n => n[0]).join("").toUpperCase().slice(0, 2);
+
+  const handleAvatarChange = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file || !user?.uid) return;
+    // Lưu data URI trong Firestore vì Firebase Storage yêu cầu plan Blaze.
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      window.alert("Ảnh phải là JPG, PNG hoặc WebP.");
+      return;
+    }
+    if (file.size > 700 * 1024) {
+      window.alert("Ảnh quá lớn. Vui lòng chọn ảnh nhỏ hơn 700 KB.");
+      return;
+    }
+    setAvatarUploading(true);
+    try {
+      const avatar = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(file);
+      });
+      if (avatar.length > 900 * 1024) {
+        window.alert("Ảnh quá lớn sau khi đọc. Vui lòng chọn ảnh nhỏ hơn.");
+        return;
+      }
+      await updateDoc(doc(db, "users", user.uid), { avatar, updatedAt: new Date() });
+    } catch (error) {
+      console.error("Failed to upload avatar", error);
+      window.alert("Không thể tải ảnh lên. Vui lòng thử lại.");
+    } finally {
+      setAvatarUploading(false);
+    }
+  };
+
+  const saveDisplayName = async () => {
+    const displayName = nameDraft.trim();
+    if (!displayName || !user?.uid) return;
+    try {
+      await updateDoc(doc(db, "users", user.uid), { displayName, updatedAt: new Date() });
+      setNameEditing(false);
+    } catch (error) {
+      console.error("Failed to update display name", error);
+      window.alert("Không thể cập nhật tên. Vui lòng thử lại.");
+    }
+  };
 
   const handleCopyId = () => {
     if (user?.uid) {
@@ -191,13 +248,15 @@ export default function UserSettingsModal({ isOpen, onClose, initialTab = "profi
                     ) : (
                       <span className="text-4xl font-extrabold text-white">{avatarInitials}</span>
                     )}
-                    <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center cursor-pointer">
-                      <span className="text-white text-xs font-bold">Thay ảnh</span>
-                    </div>
+                    <label className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center cursor-pointer">
+                      {avatarUploading ? <Loader2 className="w-5 h-5 text-white animate-spin" /> : <Upload className="w-5 h-5 text-white" />}
+                      <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={handleAvatarChange} disabled={avatarUploading} />
+                    </label>
                   </div>
-                  <button className="text-sm font-bold text-gray-600 dark:text-gray-300 hover:text-primary-600 transition-colors">
-                    Chỉnh sửa
-                  </button>
+                  <label className="text-sm font-bold text-gray-600 dark:text-gray-300 hover:text-primary-600 transition-colors cursor-pointer">
+                    {avatarUploading ? "Đang tải..." : "Thay ảnh"}
+                    <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={handleAvatarChange} disabled={avatarUploading} />
+                  </label>
                 </div>
 
                 {/* Right: Info Fields */}
@@ -206,9 +265,14 @@ export default function UserSettingsModal({ isOpen, onClose, initialTab = "profi
                   <div className="border-b border-gray-100 dark:border-slate-800 pb-4">
                     <p className="text-xs font-bold text-gray-500 mb-1">Họ và tên</p>
                     <p className="text-sm font-semibold text-foreground mb-2">{displayName}</p>
-                    <button className="text-[13px] font-bold text-primary-600 hover:underline">
-                      Thay đổi tên
-                    </button>
+                    {nameEditing ? (
+                      <div className="flex items-center gap-2">
+                        <input value={nameDraft} onChange={(event) => setNameDraft(event.target.value)} className="w-full px-2 py-1 rounded-lg border border-gray-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm" autoFocus />
+                        <button onClick={saveDisplayName} className="text-xs font-bold text-primary-600">Lưu</button>
+                      </div>
+                    ) : (
+                      <button onClick={() => setNameEditing(true)} className="text-[13px] font-bold text-primary-600 hover:underline">Thay đổi tên</button>
+                    )}
                   </div>
 
                   {/* ID */}
@@ -314,7 +378,7 @@ export default function UserSettingsModal({ isOpen, onClose, initialTab = "profi
                   ) : (
                     <div className="grid sm:grid-cols-2 gap-4">
                       {availableTopics.map(topic => {
-                        const active = topics[topic.id] || false;
+                        const active = topics[topic.name] || false;
                         return (
                           <label key={topic.id} className="flex items-center gap-3 cursor-pointer group">
                             <div className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${active ? "bg-primary-500" : "bg-gray-200 dark:bg-slate-700"}`}>
@@ -323,7 +387,7 @@ export default function UserSettingsModal({ isOpen, onClose, initialTab = "profi
                             <span className="text-sm text-foreground group-hover:text-primary-600 transition-colors line-clamp-1">
                               {topic.name}
                             </span>
-                            <input type="checkbox" className="hidden" checked={active} onChange={() => toggleTopic(topic.id)} />
+                            <input type="checkbox" className="hidden" checked={active} onChange={() => toggleTopic(topic.name)} />
                           </label>
                         );
                       })}

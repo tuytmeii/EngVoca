@@ -7,6 +7,8 @@ import '../db/database_helper.dart';
 import '../models/word.dart';
 import '../models/topic.dart';
 import '../services/ai_service.dart';
+import '../widgets/paywall_dialog.dart';
+import '../services/subscription_service.dart';
 import '../utils/constants.dart';
 import '../theme/theme_extensions.dart';
 
@@ -67,6 +69,12 @@ class _AiStoryScreenState extends State<AiStoryScreen> {
   }
 
   Future<void> _generateStory() async {
+    final allowed = await PaywallDialog.checkAccess(
+      context,
+      feature: 'story_generator',
+      userPlan: SubscriptionService().effectivePlan,
+    );
+    if (!allowed || !mounted) return;
     final words = _getSelectedWords();
     if (words.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(

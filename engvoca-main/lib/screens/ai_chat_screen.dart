@@ -7,6 +7,8 @@ import '../services/badge_service.dart';
 import '../db/database_helper.dart';
 import '../theme/theme_extensions.dart';
 import '../utils/constants.dart';
+import '../services/subscription_service.dart';
+import '../widgets/paywall_dialog.dart';
 
 class AiChatScreen extends StatefulWidget {
   const AiChatScreen({super.key});
@@ -39,12 +41,19 @@ class _AiChatScreenState extends State<AiChatScreen> {
     super.dispose();
   }
 
-  void _selectScenario(String scenarioId) {
+  Future<void> _selectScenario(String scenarioId) async {
+    final allowed = await PaywallDialog.checkAccess(
+      context,
+      feature: 'roleplay_chat',
+      userPlan: SubscriptionService().effectivePlan,
+    );
+    if (!allowed || !mounted) return;
+
     setState(() {
       _selectedScenario = scenarioId;
       _messages.clear();
     });
-    _sendInitialGreeting();
+    await _sendInitialGreeting();
   }
 
   Future<void> _sendInitialGreeting() async {

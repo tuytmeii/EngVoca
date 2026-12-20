@@ -1,14 +1,34 @@
+import 'package:flutter/foundation.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart' as auth;
 
 /// Subscription Service - Quản lý gói VIP (Free/Plus/Premium)
 class SubscriptionService {
+  /// Called after a plan is activated, so caches (e.g. AiService plan cache) can reset.
+  static void Function()? onPlanChanged;
+
+  /// Reactive entitlement state for Home, Settings and other UI surfaces.
+  final ValueNotifier<String> planNotifier = ValueNotifier<String>(planFree);
+  final ValueNotifier<DateTime?> expiryNotifier = ValueNotifier<DateTime?>(null);
+
   static final SubscriptionService _instance = SubscriptionService._internal();
   factory SubscriptionService() => _instance;
   SubscriptionService._internal();
 
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final auth.FirebaseAuth _auth = auth.FirebaseAuth.instance;
+
+  /// Ngày hết hạn gói hiện tại (nếu có), được cập nhật mỗi lần gọi
+  /// [getCurrentPlan] hoặc [loadUserPlan].
+  DateTime? currentPlanExpiresAt;
+
+  String _cachedPlan = planFree;
+
+  /// Gói đã biết gần nhất (không cần đọc Firestore).
+  String get cachedPlan => _cachedPlan;
+
+  /// Đọc lại gói + hạn dùng từ Firestore. Trả về gói hiện tại.
+  Future<String> loadUserPlan() => getCurrentPlan();
 
   // ==========================================
   // PLAN CONSTANTS
@@ -28,7 +48,7 @@ class SubscriptionService {
   /// Daily AI usage limits per plan
   static const Map<String, int> aiDailyLimits = {
     planFree: 5,
-    planPlus: 30,
+    planPlus: 200,
     planPremium: -1, // Unlimited
   };
 
@@ -47,49 +67,95 @@ class SubscriptionService {
     'custom_topics': planPremium,     // Custom topics requires Premium
   };
 
-  // ==========================================
-  // PLAN QUERIES
-  // ==========================================
+  static String normalizePlan(String? raw) {
+    final value = (raw ?? planFree).trim().toLowerCase();
+    return planTier.containsKey(value) ? value : planFree;
+  }
+
+  String get effectivePlan => planNotifier.value;
+  DateTime? get effectiveExpiry => expiryNotifier.value;
+
 
   /// Get current user's plan
   Future<String> getCurrentPlan() async {
     final user = _auth.currentUser;
-    if (user == null) return planFree;
+    if (user == null) {
+      currentPlanExpiresAt = null;
+      _cachedPlan = planFree;
+      planNotifier.value = planFree;
+      expiryNotifier.value = null;
+      return planFree;
+    }
 
     try {
       final doc = await _firestore.collection('users').doc(user.uid).get();
-      if (!doc.exists) return planFree;
-
-      final data = doc.data()!;
-      final plan = data['plan'] as String? ?? planFree;
-      final expiresAt = data['planExpiresAt'];
-
-      // Check if plan has expired
-      if (plan != planFree && expiresAt != null) {
-        DateTime? expiry;
-        if (expiresAt is Timestamp) {
-          expiry = expiresAt.toDate();
-        } else if (expiresAt is String) {
-          expiry = DateTime.tryParse(expiresAt);
-        }
-
-        if (expiry != null && expiry.isBefore(DateTime.now())) {
-          // Plan expired — downgrade to free
-          await _downgradeToFree(user.uid);
-          return planFree;
-        }
+      if (!doc.exists) {
+        currentPlanExpiresAt = null;
+        _cachedPlan = planFree;
+        planNotifier.value = planFree;
+        expiryNotifier.value = null;
+        return planFree;
       }
 
+      final data = doc.data()!;
+      final rawPlan = data['plan'] as String? ?? planFree;
+      final plan = normalizePlan(rawPlan);
+      final expiresAt = data['planExpiresAt'];
+
+      DateTime? expiry;
+      if (expiresAt is Timestamp) {
+        expiry = expiresAt.toDate();
+      } else if (expiresAt is String) {
+        expiry = DateTime.tryParse(expiresAt);
+      } else if (expiresAt is DateTime) {
+        expiry = expiresAt;
+      }
+
+      // Gói đã hết hạn: hiển thị là Free.
+      // KHÔNG ghi plan từ client nữa — Firestore rules chặn việc này.
+      // Server (IPN/admin) là bên duy nhất được đổi plan.
+      if (plan != planFree && expiry != null && expiry.isBefore(DateTime.now())) {
+        currentPlanExpiresAt = expiry;
+        _cachedPlan = planFree;
+        planNotifier.value = planFree;
+        expiryNotifier.value = expiry;
+        return planFree;
+      }
+
+      currentPlanExpiresAt = plan == planFree ? null : expiry;
+      _cachedPlan = plan;
+      planNotifier.value = plan;
+      expiryNotifier.value = currentPlanExpiresAt;
       return plan;
     } catch (e) {
       print('SubscriptionService: Error getting plan: $e');
-      return planFree;
+      planNotifier.value = _cachedPlan;
+      expiryNotifier.value = currentPlanExpiresAt;
+      return _cachedPlan;
+    }
+  }
+
+  bool canAccessTopic(String requiredPlan, [String? userPlan]) {
+    final rawRequired = requiredPlan.trim().toLowerCase();
+    if (!planTier.containsKey(rawRequired)) return false;
+    final required = rawRequired;
+    final current = normalizePlan(userPlan ?? effectivePlan);
+    return (planTier[current] ?? 0) >= (planTier[required] ?? 0);
+  }
+
+  String topicPlanLabel(String requiredPlan) {
+    switch (requiredPlan.trim().toLowerCase()) {
+      case planPremium: return 'Premium';
+      case planPlus: return 'Plus';
+      case planFree: return 'Free';
+      default: return 'gói hợp lệ';
     }
   }
 
   /// Check if user has Plus plan or higher
   bool isPlus(String plan) {
-    return (planTier[plan] ?? 0) >= planTier[planPlus]!;
+    final normalized = normalizePlan(plan);
+    return (planTier[normalized] ?? 0) >= planTier[planPlus]!;
   }
 
   /// Check if user has Premium plan
@@ -110,19 +176,80 @@ class SubscriptionService {
 
   /// Get the required plan name for a feature (for paywall display)
   String getRequiredPlan(String feature) {
+    if (feature.startsWith('topic_')) {
+      final raw = feature.substring(6).trim().toLowerCase();
+      if (planTier.containsKey(raw)) return raw;
+    }
     return featureRequirements[feature] ?? planFree;
+  }
+
+  static final Map<String, int> _dynamicAiLimits = {};
+  static DateTime? _dynamicLimitsLoadedAt;
+
+  String _vietnamDayKey() {
+    final vn = DateTime.now().toUtc().add(const Duration(hours: 7));
+    return vn.toIso8601String().substring(0, 10);
+  }
+
+  int? _extractAiLimit(Map<String, dynamic>? data) {
+    if (data == null) return null;
+    final raw = data['aiCallsPerDay'] ??
+        data['maxAiCallsPerDay'] ??
+        (data['limitations'] is Map ? (data['limitations'] as Map)['aiCallsPerDay'] : null) ??
+        (data['limitations'] is Map ? (data['limitations'] as Map)['maxAiCallsPerDay'] : null);
+    if (raw is num) return raw.toInt();
+    if (raw is String) return int.tryParse(raw);
+    return null;
+  }
+
+  void invalidatePlanCache() {
+    _dynamicAiLimits.clear();
+    _dynamicLimitsLoadedAt = null;
+  }
+
+  /// Fetch all plan AI limits from Firestore `plans` (synced with Admin panel)
+  Future<Map<String, int>> getAllAiDailyLimits({bool forceRefresh = false}) async {
+    final now = DateTime.now();
+    if (!forceRefresh &&
+        _dynamicAiLimits.length >= 3 &&
+        _dynamicLimitsLoadedAt != null &&
+        now.difference(_dynamicLimitsLoadedAt!).inSeconds < 15) {
+      return Map<String, int>.from(_dynamicAiLimits);
+    }
+    try {
+      final snapshot = await _firestore.collection('plans').get();
+      for (final doc in snapshot.docs) {
+        final parsed = _extractAiLimit(doc.data());
+        if (parsed != null) {
+          _dynamicAiLimits[normalizePlan(doc.id)] = parsed;
+        }
+      }
+      _dynamicLimitsLoadedAt = now;
+    } catch (_) {}
+    return {
+      planFree: _dynamicAiLimits[planFree] ?? aiDailyLimits[planFree]!,
+      planPlus: _dynamicAiLimits[planPlus] ?? aiDailyLimits[planPlus]!,
+      planPremium: _dynamicAiLimits[planPremium] ?? aiDailyLimits[planPremium]!,
+    };
+  }
+
+  /// Fetch dynamic AI daily limit from Firestore `plans` (synced with Admin panel)
+  Future<int> getAiDailyLimit(String userPlan, {bool forceRefresh = false}) async {
+    final normalized = normalizePlan(userPlan);
+    final limits = await getAllAiDailyLimits(forceRefresh: forceRefresh);
+    return limits[normalized] ?? aiDailyLimits[normalized] ?? aiDailyLimits[planFree]!;
   }
 
   /// Get remaining AI calls for today
   Future<int> getRemainingAiCalls(String userPlan) async {
-    final limit = aiDailyLimits[userPlan] ?? aiDailyLimits[planFree]!;
+    final limit = await getAiDailyLimit(userPlan);
     if (limit == -1) return 999; // Unlimited
 
     final user = _auth.currentUser;
     if (user == null) return 0;
 
     try {
-      final today = DateTime.now().toIso8601String().substring(0, 10);
+      final today = _vietnamDayKey();
       final doc = await _firestore
           .collection('users')
           .doc(user.uid)
@@ -140,8 +267,9 @@ class SubscriptionService {
 
   /// Increment AI usage count for today
   Future<bool> incrementAiUsage(String userPlan) async {
+    final limit = await getAiDailyLimit(userPlan);
     final remaining = await getRemainingAiCalls(userPlan);
-    if (remaining <= 0 && aiDailyLimits[userPlan] != -1) {
+    if (remaining <= 0 && limit != -1) {
       return false; // Limit reached
     }
 
@@ -149,7 +277,7 @@ class SubscriptionService {
     if (user == null) return false;
 
     try {
-      final today = DateTime.now().toIso8601String().substring(0, 10);
+      final today = _vietnamDayKey();
       await _firestore
           .collection('users')
           .doc(user.uid)
@@ -179,11 +307,17 @@ class SubscriptionService {
           .orderBy('price')
           .get();
 
-      return snapshot.docs.map((doc) => {
+      final plans = snapshot.docs.map((doc) {
         final data = doc.data();
         data['id'] = doc.id;
+        final parsed = _extractAiLimit(data);
+        if (parsed != null) {
+          _dynamicAiLimits[normalizePlan(doc.id)] = parsed;
+        }
         return data;
       }).toList();
+      _dynamicLimitsLoadedAt = DateTime.now();
+      return plans;
     } catch (e) {
       print('SubscriptionService: Error fetching plans: $e');
       // Return default plans if Firestore fails
@@ -191,7 +325,15 @@ class SubscriptionService {
     }
   }
 
-  /// Activate a plan after successful payment
+  /// KHONG dung nua.
+  ///
+  /// Truoc day client tu ghi `plan` / `planExpiresAt` sau khi "thanh toan",
+  /// nghia la ai cung tu len VIP duoc. Nay Firestore rules chan viec ghi
+  /// cac field do tu client, va quyen cap VIP chi thuoc ve backend
+  /// (API /api/payments/vnpay/ipn sau khi VNPay xac nhan).
+  ///
+  /// Goi ham nay se luon that bai -> giu lai chi de khong vo cho code cu.
+  @Deprecated('VIP chi duoc cap boi backend qua IPN VNPay')
   Future<bool> activatePlan({
     required String planId,
     required int durationMonths,
@@ -199,46 +341,11 @@ class SubscriptionService {
     required String paymentMethod,
     required String transactionId,
   }) async {
-    final user = _auth.currentUser;
-    if (user == null) return false;
-
-    try {
-      final now = DateTime.now();
-      final expiresAt = DateTime(now.year, now.month + durationMonths, now.day);
-
-      // Update user document
-      await _firestore.collection('users').doc(user.uid).update({
-        'plan': planId,
-        'planStartedAt': Timestamp.fromDate(now),
-        'planExpiresAt': Timestamp.fromDate(expiresAt),
-        'totalSpent': FieldValue.increment(amountPaid),
-        'lastChangeSource': 'mobile',
-        'lastSyncedAt': FieldValue.serverTimestamp(),
-      });
-
-      // Record payment
-      await _firestore.collection('payments').add({
-        'userId': user.uid,
-        'userEmail': user.email,
-        'planId': planId,
-        'amount': amountPaid,
-        'currency': 'VND',
-        'paymentMethod': paymentMethod,
-        'transactionId': transactionId,
-        'status': 'completed',
-        'createdAt': FieldValue.serverTimestamp(),
-        'expiresAt': Timestamp.fromDate(expiresAt),
-        'metadata': {
-          'durationMonths': durationMonths,
-          'platform': 'mobile',
-        },
-      });
-
-      return true;
-    } catch (e) {
-      print('SubscriptionService: Error activating plan: $e');
-      return false;
-    }
+    print(
+      'SubscriptionService.activatePlan() da bi vo hieu hoa: '
+      'quyen cap VIP chi thuoc ve backend.',
+    );
+    return false;
   }
 
   /// Get plan details by ID
@@ -268,11 +375,17 @@ class SubscriptionService {
           .limit(20)
           .get();
 
-      return snapshot.docs.map((doc) {
+      final plans = snapshot.docs.map((doc) {
         final data = doc.data();
         data['id'] = doc.id;
+        final parsed = _extractAiLimit(data);
+        if (parsed != null) {
+          _dynamicAiLimits[normalizePlan(doc.id)] = parsed;
+        }
         return data;
       }).toList();
+      _dynamicLimitsLoadedAt = DateTime.now();
+      return plans;
     } catch (e) {
       print('SubscriptionService: Error getting payment history: $e');
       return [];
@@ -282,20 +395,6 @@ class SubscriptionService {
   // ==========================================
   // PRIVATE HELPERS
   // ==========================================
-
-  /// Downgrade user to free plan (when plan expires)
-  Future<void> _downgradeToFree(String userId) async {
-    try {
-      await _firestore.collection('users').doc(userId).update({
-        'plan': planFree,
-        'planExpiresAt': null,
-        'lastChangeSource': 'system',
-        'lastSyncedAt': FieldValue.serverTimestamp(),
-      });
-    } catch (e) {
-      print('SubscriptionService: Error downgrading to free: $e');
-    }
-  }
 
   /// Default plan definitions (fallback when Firestore is unavailable)
   static final List<Map<String, dynamic>> _defaultPlans = [
@@ -327,14 +426,15 @@ class SubscriptionService {
       'duration': 'monthly',
       'features': [
         'Tất cả tính năng Free',
-        '30 lượt AI/ngày',
+        '200 lượt AI/ngày',
         'Roleplay Chat',
         'Story Generator',
         'Không quảng cáo',
         'Thống kê nâng cao',
       ],
       'limitations': {
-        'aiCallsPerDay': 30,
+        'aiCallsPerDay': 200,
+        'maxAiCallsPerDay': 200,
         'topicsAccess': 'all',
         'hasAds': false,
       },

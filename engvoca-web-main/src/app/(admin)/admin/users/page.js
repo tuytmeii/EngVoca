@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { getAllUsers } from "@/lib/adminService";
 import DataTable from "@/components/admin/DataTable";
 import { exportToCSV } from "@/lib/exportUtils";
@@ -10,6 +10,7 @@ import { Users, Shield, Smartphone, Globe, Download } from "lucide-react";
 
 export default function UsersPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -145,7 +146,9 @@ export default function UsersPage() {
         loading={loading}
         pageSize={20}
         searchable
-        searchPlaceholder="Tìm user theo tên hoặc email..."
+        searchValue={(row) => `${row.displayName || ""} ${row.email || ""} ${row.id || ""}`}
+        initialSearchQuery={searchParams.get("search") || ""}
+        searchPlaceholder="Tìm user theo tên, email hoặc UID..."
         emptyMessage="Chưa có user nào"
         emptyIcon="👤"
         onRowClick={(row) => router.push(`/admin/users/${row.id}`)}

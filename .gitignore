@@ -69,10 +69,25 @@ Thumbs.db
 !**/assets/database/*.db
 
 # ==========================================
-# Large Binary / Temporary Docs
+# Large Binary / Temporary Docs / Local Tools
 # ==========================================
 *.pdf
 analyze_*.txt
+analyze-*.txt
 test_qwen.dart
 payload.json
+flutter-screen.png
+.claude/
+.tmp_doc_analysis/
+TaiLieuEngVoca/
+TaiLieuMau/
+_*.ps1
+_*.docx
+_*.xml
+_*.pkl
+_fix_list*.json
+build_report*.js
+create_engvoca_report.js
+report_part*.js
+
 

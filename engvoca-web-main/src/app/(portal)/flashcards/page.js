@@ -36,6 +36,19 @@ import { speak } from "@/lib/tts";
 import { getUnsplashImage } from "@/lib/unsplashAPI";
 import { lookupWord } from "@/lib/dictionaryAPI";
 import TopicSelector from "@/components/portal/TopicSelector";
+import UpgradeTopicModal from "@/components/portal/UpgradeTopicModal";
+import { callAi, AiQuotaError } from "@/lib/aiClient";
+
+const PLAN_TIERS = { free: 0, plus: 1, premium: 2 };
+
+function topicRequiredPlan(topic) {
+  return String(topic?.requiredPlan || topic?.required_plan || "free").toLowerCase();
+}
+
+function canAccessTopic(topic, effectivePlan) {
+  const required = topicRequiredPlan(topic);
+  return PLAN_TIERS[required] !== undefined && (PLAN_TIERS[effectivePlan] ?? 0) >= PLAN_TIERS[required];
+}
 
 const COLOR_MAP = {
   '#4CAF50': 'from-emerald-400 to-emerald-600',
@@ -69,7 +82,7 @@ export default function FlashcardsPage() {
   const searchParams = useSearchParams();
   const preselectedTopic = searchParams.get("topic");
   const modeParam = searchParams.get("mode");
-  const { user } = useAuth();
+  const { user, effectivePlan } = useAuth();
 
   const parentScrollRef = useRef(null);
   const childScrollRef = useRef(null);
@@ -102,8 +115,24 @@ export default function FlashcardsPage() {
   // Rich data states
   const [unsplashImage, setUnsplashImage] = useState(null);
   const [dictData, setDictData] = useState(null);
+  const [aiExpanded, setAiExpanded] = useState(false);
+  const [aiFeature, setAiFeature] = useState("usage");
+  const [aiResult, setAiResult] = useState("");
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiError, setAiError] = useState("");
+  const [lockedTopicModal, setLockedTopicModal] = useState(null);
 
-  // Load Initial Data (Topics & Global Progress)
+  async function runFlashcardAi(nextFeature = aiFeature) {
+    if (!currentCard) return;
+    setAiLoading(true); setAiError(""); setAiResult(""); setAiExpanded(true);
+    try {
+      const prompt = nextFeature === "examples" ? "Viết 3 câu ví dụ tiếng Anh ngắn, kèm dịch tiếng Việt." : nextFeature === "synonyms" ? "Nêu 2 từ đồng nghĩa và so sánh bằng tiếng Việt." : "Giải thích cách dùng chính bằng tiếng Việt, kèm cấu trúc và ví dụ.";
+      const data = await callAi({ feature: nextFeature, messages: [{ role: "user", content: `Từ: ${currentCard.word}; nghĩa: ${currentCard.meaning}. ${prompt}` }], requiredWord: currentCard.word, cacheKey: `${nextFeature}:${currentCard.word.toLowerCase()}`, maxTokens: 500 });
+      setAiResult(data.content || "");
+    } catch (err) { setAiError(err instanceof AiQuotaError ? "Bạn đã hết quota AI hôm nay." : "AI chưa thể trả lời, hãy thử lại."); }
+    finally { setAiLoading(false); }
+  }
+
   useEffect(() => {
     async function loadData() {
       if (!user?.uid) return;
@@ -125,29 +154,31 @@ export default function FlashcardsPage() {
         for (const doc of rawProgress) pMap[doc.wordId || doc.id] = doc;
         setGlobalProgressMap(pMap);
 
-        const parents = allTopicsData.filter((t) => !t.parent_id);
-        const children = allTopicsData.filter((t) => t.parent_id);
+        const parents = allTopicsData.filter((t) => !t.parent_id && !t.parentId);
+        const children = allTopicsData.filter((t) => t.parent_id || t.parentId);
 
         setParentTopics(parents);
         setAllChildTopics(children);
 
-        if (parents.length > 0) {
-          const parentToSelect = preselectedTopic 
-            ? parents.find(p => String(p.id) === String(preselectedTopic)) 
-            : null;
-            
-          const activeParent = parentToSelect || parents[0];
+        const requestedTopic = preselectedTopic
+          ? allTopicsData.find((topic) => String(topic.id) === String(preselectedTopic))
+          : null;
+        const requestedParentId = requestedTopic
+          ? (requestedTopic.parent_id || requestedTopic.parentId || requestedTopic.id)
+          : null;
+        const activeParent = parents.find((parent) => String(parent.id) === String(requestedParentId)) || parents[0];
+
+        if (activeParent) {
           setSelectedParentId(activeParent.id);
-          
-          const firstChildren = children.filter((c) => c.parent_id === activeParent.id);
-          if (firstChildren.length > 0 && !preselectedTopic) {
-             // If no preselected child, pick first child of active parent
-            setSelectedTopicId(firstChildren[0].id);
-          } else if (preselectedTopic) {
-             // If preselected is a parent, pick its first child. If it's a child, keep it.
-             const isParent = parents.some(p => p.id === preselectedTopic);
-             if (isParent && firstChildren.length > 0) setSelectedTopicId(firstChildren[0].id);
-             else setSelectedTopicId(preselectedTopic);
+          const firstChildren = children.filter((c) => String(c.parent_id || c.parentId) === String(activeParent.id));
+          const requestedIsAccessible = requestedTopic && canAccessTopic(requestedTopic, effectivePlan);
+          const fallbackChild = firstChildren.find((child) => canAccessTopic(child, effectivePlan));
+          if (requestedTopic && requestedIsAccessible) {
+            setSelectedTopicId(requestedTopic.id);
+          } else if (fallbackChild) {
+            setSelectedTopicId(fallbackChild.id);
+          } else {
+            setSelectedTopicId("");
           }
         }
 
@@ -187,7 +218,7 @@ export default function FlashcardsPage() {
       }
     }
     loadData();
-  }, [user, preselectedTopic, modeParam]);
+  }, [user, preselectedTopic, modeParam, effectivePlan]);
 
   // Load words when topic changes (for preview and stats)
   useEffect(() => {
@@ -203,7 +234,7 @@ export default function FlashcardsPage() {
     loadTopicWords();
   }, [selectedTopicId, phase]);
 
-  const allTopicsInParent = allChildTopics.filter((t) => t.parent_id === selectedParentId);
+  const allTopicsInParent = allChildTopics.filter((t) => String(t.parent_id ?? t.parentId ?? "") === String(selectedParentId));
   const selectedTopic = allChildTopics.find((t) => t.id === selectedTopicId);
 
   // Global Stats calculation
@@ -255,7 +286,10 @@ export default function FlashcardsPage() {
 
   // ========= START =========
   const startFlashcards = async () => {
-    if (!selectedTopicId) return;
+    if (!selectedTopicId || !selectedTopic || !canAccessTopic(selectedTopic, effectivePlan)) {
+      if (selectedTopic) setLockedTopicModal(selectedTopic);
+      return;
+    }
     setLoading(true);
     try {
       const words = selectedTopicWords.length > 0 ? selectedTopicWords : await getWordsByTopic(selectedTopicId);
@@ -295,7 +329,11 @@ export default function FlashcardsPage() {
     const directTopic = allChildTopics.find(t => t.id === cardTopicId);
     const parentTopicId = directTopic?.parent_id || selectedParentId || cardTopicId;
     
-    reviewWord(user.uid, currentCard.id, quality, parentTopicId).catch(console.error);
+    try {
+      await reviewWord(user.uid, currentCard.id, quality, parentTopicId);
+    } catch (error) {
+      console.error("Failed to save flashcard review:", error);
+    }
 
     setResults((prev) => [
       ...prev,
@@ -501,12 +539,18 @@ export default function FlashcardsPage() {
             selectedParentId={selectedParentId}
             onSelectParent={(id) => {
               setSelectedParentId(id);
-              const children = allChildTopics.filter((c) => c.parent_id === id);
-              if (children.length > 0) setSelectedTopicId(children[0].id);
+              const children = allChildTopics.filter((c) => String(c.parent_id ?? c.parentId ?? "") === String(id));
+              const accessibleChild = children.find((child) => canAccessTopic(child, effectivePlan));
+              setSelectedTopicId(accessibleChild?.id || "");
             }}
             childTopics={allTopicsInParent}
             selectedTopicId={selectedTopicId}
-            onSelectTopic={setSelectedTopicId}
+            onSelectTopic={(id) => {
+              const topic = allChildTopics.find((item) => String(item.id) === String(id));
+              if (topic && canAccessTopic(topic, effectivePlan)) setSelectedTopicId(id);
+            }}
+            effectivePlan={effectivePlan}
+            onLockedTopic={(topic) => setLockedTopicModal(topic)}
             className="mb-8"
           />
 
@@ -621,6 +665,18 @@ export default function FlashcardsPage() {
             </p>
           </div>
         </motion.div>
+
+        <UpgradeTopicModal
+          open={!!lockedTopicModal}
+          onClose={() => setLockedTopicModal(null)}
+          onUpgrade={() => {
+            const name = lockedTopicModal?.name || "";
+            setLockedTopicModal(null);
+            router.push(`/subscription?topic=${encodeURIComponent(name)}`);
+          }}
+          itemName={lockedTopicModal?.name}
+          requiredPlan={lockedTopicModal ? topicRequiredPlan(lockedTopicModal) : "plus"}
+        />
       </div>
     );
   }
@@ -768,10 +824,14 @@ export default function FlashcardsPage() {
                      {/* Expandable Section */}
                      {(dictData) && (
                        <details className="group mt-auto shrink-0" onClick={(e) => e.stopPropagation()}>
-                         <summary className="text-xs font-bold text-indigo-500 cursor-pointer list-none flex items-center justify-between p-3 bg-indigo-50/50 dark:bg-indigo-900/20 hover:bg-indigo-50 dark:hover:bg-indigo-900/30 rounded-xl transition-colors">
-                           <span>Xem thêm nghĩa mở rộng...</span>
-                           <ChevronRight className="w-4 h-4 group-open:rotate-90 transition-transform" />
-                         </summary>
+                         <button onClick={(e) => { e.stopPropagation(); setAiFeature("usage"); runFlashcardAi("usage"); }} className="text-xs font-bold text-indigo-500 cursor-pointer list-none flex items-center justify-between p-3 bg-indigo-50/50 dark:bg-indigo-900/20 hover:bg-indigo-50 dark:hover:bg-indigo-900/30 rounded-xl transition-colors w-full text-left">
+                           <span>✨ Hỏi AI: Cách dùng, đồng nghĩa, ví dụ</span>
+                           <ChevronRight className="w-4 h-4" />
+                         </button>
+                         {aiExpanded && <div className="pt-3 pb-1 px-2 space-y-3">
+                           <div className="flex gap-2">{["usage", "synonyms", "examples"].map((item) => <button key={item} onClick={() => { setAiFeature(item); runFlashcardAi(item); }} className={`rounded-lg px-3 py-1.5 text-[11px] font-bold ${aiFeature === item ? "bg-indigo-500 text-white" : "bg-indigo-50 text-indigo-600"}`}>{item === "usage" ? "Cách dùng" : item === "synonyms" ? "Đồng nghĩa" : "Ví dụ"}</button>)}</div>
+                           {aiLoading ? <p className="text-xs text-gray-400">AI đang suy nghĩ...</p> : aiError ? <p className="text-xs text-red-500">{aiError}</p> : aiResult && <p className="whitespace-pre-wrap text-[13px] leading-6 text-slate-700 dark:text-slate-300">{aiResult}</p>}
+                         </div>}
                          <div className="pt-3 pb-1 px-2 animate-in fade-in slide-in-from-top-2 duration-300">
                             {dictData && dictData.meanings && dictData.meanings[0] && (
                               <div className="space-y-3">
@@ -895,6 +955,18 @@ export default function FlashcardsPage() {
             </button>
           </div>
         </motion.div>
+
+        <UpgradeTopicModal
+          open={!!lockedTopicModal}
+          onClose={() => setLockedTopicModal(null)}
+          onUpgrade={() => {
+            const name = lockedTopicModal?.name || "";
+            setLockedTopicModal(null);
+            router.push(`/subscription?topic=${encodeURIComponent(name)}`);
+          }}
+          itemName={lockedTopicModal?.name}
+          requiredPlan={lockedTopicModal ? topicRequiredPlan(lockedTopicModal) : "plus"}
+        />
       </div>
     );
   }

@@ -1,0 +1,234 @@
+[
+ {
+  "feature": "examples",
+  "word": "bank",
+  "meaning": "ngân hàng",
+  "seconds": 3.47,
+  "ok": true,
+  "checks": {
+   "has_word": true,
+   "has_vi": true,
+   "not_empty": true,
+   "bold_word": true,
+   "has_translation": true,
+   "meaning_ok": true
+  },
+  "output": "1. I went to the **bank** to withdraw some money.\n   → Tôi đi đến ngân hàng để rút tiền.\n\n2. The **bank** is closed on Sundays.\n   → Ngân hàng đóng cửa vào chủ nhật.\n\n3. She deposited her paycheck into the **bank** account.\n   → Cô ấy đã gửi lương vào tài khoản ngân hàng của mình."
+ },
+ {
+  "feature": "examples",
+  "word": "book",
+  "meaning": "đặt chỗ, đặt trước",
+  "seconds": 3.61,
+  "ok": true,
+  "checks": {
+   "has_word": true,
+   "has_vi": true,
+   "not_empty": true,
+   "bold_word": true,
+   "has_translation": true,
+   "meaning_ok": true
+  },
+  "output": "1. I need to **book** a flight for next week.\n   → Tôi cần đặt vé máy bay cho tuần tới.\n   \n2. Can you **book** a table for us at the restaurant?\n   → Bạn có thể đặt bàn cho chúng tôi ở nhà hàng không?\n\n3. I have to **book** a hotel room for the weekend.\n   → Tôi cần đặt phòng khách sạn cho cuối tuần."
+ },
+ {
+  "feature": "examples",
+  "word": "light",
+  "meaning": "nhẹ",
+  "seconds": 3.81,
+  "ok": true,
+  "checks": {
+   "has_word": true,
+   "has_vi": true,
+   "not_empty": true,
+   "bold_word": true,
+   "has_translation": true,
+   "meaning_ok": true
+  },
+  "output": "1. (A light breeze is blowing outside. )\n   → (Một làn gió nhẹ đang thổi ngoài trời.\n   )\n2. (The **light** in the room was turned off. )\n   → (Ngọn đèn trong phòng đã được tắt.\n   )\n3. (The **light** of the moon was shining through the clouds. )\n   → (Ngọn đèn của trăng đã chiếu qua đám mây."
+ },
+ {
+  "feature": "examples",
+  "word": "match",
+  "meaning": "trận đấu",
+  "seconds": 3.31,
+  "ok": false,
+  "checks": {
+   "has_word": true,
+   "has_vi": true,
+   "not_empty": true,
+   "bold_word": false,
+   "has_translation": true,
+   "meaning_ok": true
+  },
+  "output": "1. I have a match to play this weekend.\n   → Tôi có trận đấu phải thi đấu vào cuối tuần này.\n2. She won the match yesterday.\n   → Cô ấy đã thắng trận đấu hôm qua.\n3. The tennis match is tomorrow.\n   → Trận quần vợt diễn ra明天。"
+ },
+ {
+  "feature": "examples",
+  "word": "present",
+  "meaning": "trình bày, thuyết trình",
+  "seconds": 3.73,
+  "ok": true,
+  "checks": {
+   "has_word": true,
+   "has_vi": true,
+   "not_empty": true,
+   "bold_word": true,
+   "has_translation": true,
+   "meaning_ok": true
+  },
+  "output": "1. I need to **present** my research findings to the class.\n   → Tôi cần trình bày kết quả nghiên cứu của mình cho lớp.\n\n2. **Present** the problem to the team meeting.\n   → Bày tỏ vấn đề trong cuộc họp đội nhóm.\n\n3. **Present** the results of the experiment to the board.\n   → Bày tỏ kết quả thí nghiệm trước ban lãnh đạo."
+ },
+ {
+  "feature": "examples",
+  "word": "well",
+  "meaning": "giếng nước",
+  "seconds": 3.56,
+  "ok": true,
+  "checks": {
+   "has_word": true,
+   "has_vi": true,
+   "not_empty": true,
+   "bold_word": true,
+   "has_translation": true,
+   "meaning_ok": true
+  },
+  "output": "1. I found a **well** in the backyard.\n   → Tôi phát hiện ra một giếng nước trong backyard.\n\n2. The **well** was dry and cracked.\n   → Giếng nước này khô và nứt.\n\n3. We need to repair the **well**.\n   → Chúng tôi cần phải sửa chữa giếng nước."
+ },
+ {
+  "feature": "examples",
+  "word": "improve",
+  "meaning": "cải thiện",
+  "seconds": 3.94,
+  "ok": true,
+  "checks": {
+   "has_word": true,
+   "has_vi": true,
+   "not_empty": true,
+   "bold_word": true,
+   "has_translation": true,
+   "meaning_ok": true
+  },
+  "output": "1. I will **improve** my speaking skills by practicing more.\n   → Tôi sẽ cải thiện kỹ năng nói của mình bằng cách luyện tập nhiều hơn.\n\n2. **Improve** your vocabulary by reading more books.\n   → Cải thiện vốn từ vựng của bạn bằng cách đọc nhiều sách.\n\n3. **Improve** your listening skills by listening to English songs.\n   → Cải thiện kỹ năng nghe của bạn bằng cách nghe nhạc tiếng Anh."
+ },
+ {
+  "feature": "examples",
+  "word": "begin",
+  "meaning": "bắt đầu",
+  "seconds": 3.63,
+  "ok": true,
+  "checks": {
+   "has_word": true,
+   "has_vi": true,
+   "not_empty": true,
+   "bold_word": true,
+   "has_translation": true,
+   "meaning_ok": true
+  },
+  "output": "1. I **begin** my day with a cup of coffee.\n   → Tôi bắt đầu ngày của mình bằng ly cà phê.\n   \n2. She **begin** her speech with a joke.\n   → Cô ấy bắt đầu bài phát biểu bằng một câu đùa.\n   \n3. We **begin** our project with a plan.\n   → Chúng tôi bắt đầu dự án với một kế hoạch."
+ },
+ {
+  "feature": "usage",
+  "word": "bank",
+  "meaning": "ngân hàng",
+  "seconds": 5.97,
+  "ok": true,
+  "checks": {
+   "has_word": true,
+   "has_vi": true,
+   "not_empty": true
+  },
+  "output": "**Cấu trúc:** (giới từ/mẫu câu thường đi với \"bank\")\n- \"bank\" thường đi kèm với các từ như \"of\" hoặc \"the\" trong các từ hợp ngữ âm \"bank of the river\" hoặc \"bank\" trong các cụm từ như \"bank account\", \"bank on\", \"bank the boat\".\n- \"bank\" có thể đi kèm với các từ như \"into\", \"onto\", \"onto the bank\" trong các câu mô tả hành động.\n\n**Lỗi hay gặp:** (1 lỗi người Việt hay mắc khi dùng \"bank\")\n- Người Việt thường sử dụng từ \"bờ\" thay thế cho \"bank\" trong nhiều trường hợp, dẫn đến sự nhầm lẫn trong ngữ cảnh.\n\n**Ví dụ:** (1-2 câu tiếng Anh chứa \"bank\", kèm dịch tiếng Việt)\n- \"I need to deposit money into the bank account.\" (Tôi cần phải chuyển tiền vào tài khoản ngân hàng.)\n- \"We are banking on the success of the project.\" (Chúng tôi đang dựa vào thành công của dự án.)"
+ },
+ {
+  "feature": "usage",
+  "word": "book",
+  "meaning": "đặt chỗ, đặt trước",
+  "seconds": 8.08,
+  "ok": true,
+  "checks": {
+   "has_word": true,
+   "has_vi": true,
+   "not_empty": true
+  },
+  "output": "**Cấu trúc:** (giới từ/mẫu câu thường đi với \"book\")\n- (Không có giới từ đặc biệt)\n\n**Lỗi hay gặp:** \n- Người Việt thường nhầm lẫn giữa \"book\" (đặt chỗ, đặt trước) và \"book\" (sách, cuốn sách) trong nhiều trường hợp, dẫn đến hiểu lầm ý nghĩa.\n\n**Ví dụ:**\n- (Lỗi) Tôi đã đặt chỗ cho chuyến bay trong \"book\" của tôi.\n- (Đúng) Tôi đã đặt chỗ cho chuyến bay trong \"book\" của tôi. (Đặt chỗ: book)\n\n- (Lỗi) Tôi cần một cuốn sách để đọc.\n- (Đúng) Tôi cần một cuốn sách để đọc. (Cuốn sách: book)\n\n- (Lỗi) Anh ấy đã \"book\" một phòng khách sạn cho tuần tới.\n- (Đúng) Anh ấy đã \"book\" một phòng khách sạn cho tuần tới. (Đặt chỗ: book)\n\n- (Lỗi) Tôi đã \"book\" một vé máy bay cho ngày mai.\n- (Đúng) Tôi đã \"book\" một vé máy bay cho ngày mai. (Đặt chỗ: book)\n\n- (Lỗi) Cô ấy đã \"book\" một phòng trong khách sạn cho cuối tuần.\n- (Đúng) Cô ấy đã \"book\" một phòng trong khách sạn cho cuối tuần. (Đặt chỗ: book)\n\nTrong các ví dụ trên, \"book\" được sử dụng đúng trong ngữ cảnh của việc đặt chỗ hoặc đặt trước, không lẫn lộn với ý nghĩa của từ \"book\" (sách, cuốn sách)."
+ },
+ {
+  "feature": "usage",
+  "word": "light",
+  "meaning": "nhẹ",
+  "seconds": 8.98,
+  "ok": true,
+  "checks": {
+   "has_word": true,
+   "has_vi": true,
+   "not_empty": true
+  },
+  "output": "**Cấu trúc:** (giới từ/mẫu câu thường đi với \"light\")\n- \"Light\" thường đi kèm với các giới từ như \"bright\", \"dim\", \"soft\", \"bright\", \"bright\", \"dark\", \"heavy\", \"light\" (giống chính từ), \"light\" (như một tính từ), \"light\" (như một động từ), \"light\" (như một trạng từ), \"light\" (như một tính từ), \"light\" (như một động từ), \"light\" (như một trạng từ), \"light\" (như một tính từ), \"light\" (như một động từ), \"light\" (như một trạng từ), \"light\" (như một tính từ), \"light\" (như một động từ), \"light\" (như một trạng từ), \"light\" (như một tính từ), \"light\" (như một động từ), \"light\" (như một trạng từ), \"light\" (như một tính từ), \"light\" (như một động từ), \"light\" (như một trạng từ), \"light\" (như một tính từ), \"light\" (như một động từ), \"light\" (như một trạng từ), \"light\" (như một tính từ), \"light\" (như một động từ), \"light\" (như một trạng từ), \"light\" (như một tính từ), \"light\" (như một động từ), \"light\" (như một trạng từ), \"light\" (như một tính từ), \"light\" (như một động từ), \"light\" (như một trạng từ), \"light\" (như một tính từ), \"light\" (như một động từ), \"light\" (như một trạng từ), \"light\" (như một tính từ),"
+ },
+ {
+  "feature": "usage",
+  "word": "match",
+  "meaning": "trận đấu",
+  "seconds": 8.97,
+  "ok": true,
+  "checks": {
+   "has_word": true,
+   "has_vi": true,
+   "not_empty": true
+  },
+  "output": "**Cấu trúc:** (giới từ/mẫu câu thường đi với \"match\")\n- Match có thể đi kèm với các giới từ như \"pair\", \"set\", \"set of\", \"game\", \"match\", \"contest\", \"opponent\", \"opposition\", \"series\", \"round\", \"series of\", \"game of\", \"contest of\", \"opposition of\", \"series of\", \"game of\", \"contest of\", \"opposition of\", \"series of\", \"game of\", \"contest of\", \"opposition of\", \"series of\", \"game of\", \"contest of\", \"opposition of\", \"series of\", \"game of\", \"contest of\", \"opposition of\", \"series of\", \"game of\", \"contest of\", \"opposition of\", \"series of\", \"game of\", \"contest of\", \"opposition of\", \"series of\", \"game of\", \"contest of\", \"opposition of\", \"series of\", \"game of\", \"contest of\", \"opposition of\", \"series of\", \"game of\", \"contest of\", \"opposition of\", \"series of\", \"game of\", \"contest of\", \"opposition of\", \"series of\", \"game of\", \"contest of\", \"opposition of\", \"series of\", \"game of\", \"contest of\", \"opposition of\", \"series of\", \"game of\", \"contest of\", \"opposition of\", \"series of\", \"game of\", \"contest of\", \"opposition of\", \"series of\", \"game of\", \"contest of\", \"opposition of\", \"series of\", \"game of\", \"contest of\", \"opposition of\", \"series of\", \"game of\", \"contest of\", \"opposition of\", \"series of\", \"game of\", \"contest of\", \"opposition of\", \"series of\", \"game of\", \"contest of\", \"opposition"
+ },
+ {
+  "feature": "usage",
+  "word": "present",
+  "meaning": "trình bày, thuyết trình",
+  "seconds": 6.45,
+  "ok": true,
+  "checks": {
+   "has_word": true,
+   "has_vi": true,
+   "not_empty": true
+  },
+  "output": "**Cấu trúc:** (giới từ/mẫu câu thường đi với \"present\")\nCấu trúc chính của \"present\" trong tiếng Việt là \"đặt ra, đưa ra, trình bày\". \"Present\" được sử dụng trong các ngữ cảnh như: khi một người nào đó đứng ra trình bày, thuyết trình, hoặc khi một người nào đó đưa ra một ý tưởng, một ý kiến, một thông tin.\n\n**Lỗi hay gặp:** \nNgười Việt thường mắc lỗi khi sử dụng \"present\" trong ngữ cảnh không phù hợp, ví dụ như sử dụng \"đưa ra\" thay vì \"đặt ra\" hoặc \"trình bày\", dẫn đến hiểu lầm về nghĩa của từ.\n\n**Ví dụ:**\n1. \"Anh ấy đã đưa ra một ý tưởng mới trong cuộc họp.\"\n- Lỗi: Không chính xác. Nên sử dụng \"đặt ra\" thay vì \"đưa ra\".\n- Đúng: \"Anh ấy đã đặt ra một ý tưởng mới trong cuộc họp.\"\n\n2. \"Học sinh đã trình bày bài thuyết trình của mình trong lớp học.\"\n- Đúng: \"Học sinh đã trình bày bài thuyết trình của mình trong lớp học.\""
+ },
+ {
+  "feature": "usage",
+  "word": "well",
+  "meaning": "giếng nước",
+  "seconds": 8.95,
+  "ok": true,
+  "checks": {
+   "has_word": true,
+   "has_vi": true,
+   "not_empty": true
+  },
+  "output": "**Cấu trúc:** (giới từ/mẫu câu thường đi với \"well\")\n- \"well\" thường đi kèm với các giới từ như \"work\", \"play\", \"run\", \"study\", \"walk\" để mô tả cách thức hoạt động hoặc hành động. Ví dụ: \"Anh làm việc rất tốt\" (Anh làm việc well).\n- \"well\" cũng có thể đi kèm với các giới từ như \"eat\", \"drink\", \"swim\" để mô tả cách thức ăn uống hoặc vận động. Ví dụ: \"Anh ăn rất ngon\" (Anh ăn well).\n- \"well\" có thể đi kèm với giới từ \"communicate\" để mô tả khả năng giao tiếp. Ví dụ: \"Anh có thể giao tiếp tốt bằng tiếng Anh\" (Anh có thể giao tiếp well bằng tiếng Anh).\n- \"well\" cũng có thể đi kèm với giới từ \"think\" để mô tả cách thức suy nghĩ. Ví dụ: \"Anh nghĩ rất rõ ràng\" (Anh nghĩ well).\n- \"well\" có thể đi kèm với giới từ \"sleep\" để mô tả cách thức ngủ. Ví dụ: \"Anh ngủ rất ngon\" (Anh ngủ well).\n\n**Lỗi hay gặp:** \n- Người Việt hay sử dụng \"well\" sai ngữ cảnh, đặc biệt là khi \"well\" không đi kèm với bất kỳ giới từ nào. Ví dụ: \"Anh học rất well\" (lỗi, không có giới từ đi kèm nên không đúng ngữ cảnh).\n- Sử dụng \"well\" với các giới từ không phù hợp, làm giảm ý nghĩa của câu. Ví dụ: \"Anh ăn rất well\" (lỗi, \"well\" không phù hợp với giới từ \"eat\").\n\n**Ví dụ:** \n- \"Anh học rất well\" (lỗi, không đúng ngữ cảnh).\n"
+ },
+ {
+  "feature": "usage",
+  "word": "improve",
+  "meaning": "cải thiện",
+  "seconds": 8.92,
+  "ok": true,
+  "checks": {
+   "has_word": true,
+   "has_vi": true,
+   "not_empty": true
+  },
+  "output": "**Cấu trúc:** (giới từ/mẫu câu thường đi với \"improve\"): \"improve\" thường đi kèm với các giới từ như \"skills\", \"knowledge\", \"condition\", \"situation\", \"relationship\", \"communication\", \"performance\", \"health\", \"product\", \"productivity\", \"mindset\", \"way of thinking\", \"work\", \"effort\", \"efficiency\", \"health\", \"fitness\", \"environment\", \"situation\", \"relationship\", \"communication\", \"performance\", \"way of thinking\", \"work\", \"effort\", \"efficiency\", \"health\", \"fitness\", \"environment\", \"way of thinking\", \"work\", \"effort\", \"efficiency\", \"health\", \"fitness\", \"environment\", \"way of thinking\", \"work\", \"effort\", \"efficiency\", \"health\", \"fitness\", \"environment\", \"way of thinking\", \"work\", \"effort\", \"efficiency\", \"health\", \"fitness\", \"environment\", \"way of thinking\", \"work\", \"effort\", \"efficiency\", \"health\", \"fitness\", \"environment\", \"way of thinking\", \"work\", \"effort\", \"efficiency\", \"health\", \"fitness\", \"environment\", \"way of thinking\", \"work\", \"effort\", \"efficiency\", \"health\", \"fitness\", \"environment\", \"way of thinking\", \"work\", \"effort\", \"efficiency\", \"health\", \"fitness\", \"environment\", \"way of thinking\", \"work\", \"effort\", \"efficiency\", \"health\", \"fitness\", \"environment\", \"way of thinking\", \"work\", \"effort\", \"efficiency\", \"health\", \"fitness\", \"environment\", \"way of thinking\", \"work\", \"effort\", \"efficiency\", \"health\", \"fitness\", \"environment\", \"way of thinking\", \"work\", \"effort\", \"efficiency\", \"health\", \""
+ },
+ {
+  "feature": "usage",
+  "word": "begin",
+  "meaning": "bắt đầu",
+  "seconds": 6.56,
+  "ok": true,
+  "checks": {
+   "has_word": true,
+   "has_vi": true,
+   "not_empty": true
+  },
+  "output": "**Cấu trúc:** (giới từ/mẫu câu thường đi với \"begin\")\n- \"begin\" thường đi kèm với giới từ \"to\" hoặc không đi kèm giới từ nào. Ví dụ: \"Begin the meeting\" hoặc \"Begin it\".\n- \"begin\" cũng có thể đi kèm với động từ nguyên mẫu. Ví dụ: \"Begin to read\" hoặc \"Begin reading\".\n- \"begin\" có thể đi kèm với động từ quá khứ \"began\". Ví dụ: \"Began the project\" hoặc \"Began to work\".\n- \"begin\" thường đi kèm với động từ hiện tại hoặc động từ hiện tại đang diễn ra. Ví dụ: \"I begin to understand\" hoặc \"I begin working\".\n\n**Lỗi hay gặp:** \n- Người Việt thường mắc lỗi khi sử dụng \"begin\" không đi kèm với giới từ, dẫn đến cấu trúc câu không hợp lý. Ví dụ: \"Begin the meeting\" thường được dùng thay cho \"Begin to meet the meeting\".\n\n**Ví dụ:** \n- \"I begin to understand the problem\" (Tôi bắt đầu hiểu vấn đề).\n- \"I began to work at 9 AM\" (Tôi bắt đầu làm việc vào lúc 9 giờ sáng)."
+ }
+]

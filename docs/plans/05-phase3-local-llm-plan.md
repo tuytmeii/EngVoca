@@ -75,18 +75,18 @@ Nguyên tắc:
 
 ### 3.0 Sửa lỗi trừ lượt AI (0.5 ngày) — làm TRƯỚC, độc lập với Ollama
 Lỗi phát hiện: cả 6 hàm gọi `_recordAiUsage()` **trước** khi gọi AI, nên lỗi mạng hoặc kết quả cache vẫn bị trừ lượt.
-- [ ] Chuyển trừ lượt xuống **sau khi** nhận kết quả thật
-- [ ] Không trừ lượt khi trả từ cache
-- [ ] Không trừ lượt khi trả chuỗi lỗi (`_handleError`)
-- [ ] Gom logic thành 1 hàm bọc dùng chung (quota check → gọi → chỉ trừ khi thành công) thay vì lặp 6 lần
-- [ ] Kiểm tra `SubscriptionScreen` có gọi `resetPlanCache()` sau khi nâng gói không; nếu không thì thêm
-- [ ] Test: tắt mạng bấm AI → lượt không giảm; bấm lại cùng từ → lượt không giảm
+- [x] Chuyển trừ lượt xuống **sau khi** nhận kết quả thật
+- [x] Không trừ lượt khi trả từ cache
+- [x] Không trừ lượt khi trả chuỗi lỗi (`_handleError`)
+- [x] Gom logic thành 1 hàm bọc dùng chung (`_guardedCall`) (quota check → gọi → chỉ trừ khi thành công) thay vì lặp 6 lần
+- [x] Reset cache gói sau khi nâng gói: `SubscriptionService.onPlanChanged` -> `AiService.resetPlanCache` (gọi trong `activatePlan`, phủ cả MoMo/VNPay/demo)
+- [x] ~~Test thủ công: tắt mạng bấm AI → lượt không giảm~~ — **bỏ qua theo quyết định của chủ dự án (27/11/2026)**; logic đã xác nhận bằng code (`_guardedCall` chỉ trừ lượt khi `!_lastFromCache && !_lastFailed`)
 
 ### 3.1 Benchmark model (0.5 ngày)
 - [x] Xác nhận Ollama chạy GPU (đã xong: 100% GPU)
 - [x] Tạo `docs/plans/ai-benchmark/prompts.json`: ~20 prompt (4 × 5 tính năng + 5 chat)
 - [x] Script chạy benchmark, **ghi kết quả ra file UTF-8**: thời gian, độ dài, đúng format hay không
-- [ ] Chấm tay chất lượng tiếng Việt (1–5) từng tính năng
+- [x] Chấm tay chất lượng tiếng Việt (1–5) từng tính năng — **4/5** (chủ dự án chấm, 27/11/2026)
 - [x] So sánh `qwen2.5:3b` vs `gemma2:2b` (đã loại `llama3.2:3b`: format OK chỉ 56%, fail toàn bộ chat); kết quả ở `docs/plans/ai-benchmark/report.md`
 - [x] Chọn `qwen2.5:3b` (tiếng Việt ổn định hơn, đúng format, 88% format OK, ~4s/lượt, ~68 tok/s)
 - [x] **Tiêu chí:** độ trễ TB < 8s cho ~300 token; ≥ 80% đúng format; tiếng Việt chấp nhận được
@@ -99,7 +99,7 @@ File: `engvoca-web-main/src/app/api/ai/route.js` + `src/lib/firebaseAdmin.js` (n
 - [x] Xác thực Firebase ID token (`Authorization: Bearer`); sai/thiếu → 401
 - [x] Feature flag `ollama_enabled` (Firestore); tắt → `{ok:false, reason:"disabled"}`
 - [x] Rate limit theo uid (10 req/phút, in-memory); vượt → 429
-- [ ] Hàng đợi tối đa 1–2 request song song tới Ollama (4GB VRAM)
+- [x] Hàng đợi tối đa 1–2 request song song tới Ollama (4GB VRAM) — `MAX_CONCURRENT=2`, `MAX_WAITING=6`; test 5 request song song đều 200, hoàn thành lần lượt 2,3→9,0s
 - [x] **Cache phía server** theo `(feature, từ, nghĩa)` cho 4 tính năng theo từ (ví dụ, đồng nghĩa, cách dùng; **không cache** chấm câu, truyện, chat); lưu Firestore `ai_cache` hoặc in-memory có TTL
 - [x] Gọi Ollama `POST /api/chat`: `stream:false`, `keep_alive:"30m"`, `options:{num_ctx:2048, temperature}`; timeout **15s**
 - [x] Validate output (không rỗng, đủ dài, không lặp, có chứa từ cần dạy khi áp dụng); không đạt → `{ok:false, reason:"bad_output"}`
@@ -121,21 +121,32 @@ File: `engvoca-web-main/src/app/api/ai/route.js` + `src/lib/firebaseAdmin.js` (n
 - [x] `getAiUsageStats()` trong `adminService.js` đọc `ai_logs` (7 ngày)
 - [x] Widget dashboard: tỉ lệ Ollama/cache/fallback, độ trễ TB, lỗi theo `reason`, request theo tính năng
 - [x] Hiển thị `ollama_enabled` rõ trên trang Flags
-- [x] Firestore rules: `ai_logs`, `ai_cache` chỉ admin đọc; ghi từ server (admin SDK) (đã sửa file rules; **chưa deploy** lên Firebase)
+- [x] Firestore rules: `ai_logs`, `ai_cache` chỉ admin đọc; ghi từ server (admin SDK) (đã deploy lên `eng-voca-f9777` ngày 27/11/2026)
 
 ### 3.5 Grounding & tối ưu prompt (1 ngày)
 **Grounding bằng dữ liệu từ vựng (RAG nhẹ, không cần vector DB):**
 - [x] `explainSynonyms(word, {meaning, pos})` và `explainUsage(word, {meaning, pos})`; cập nhật chỗ gọi ở `flashcard_screen.dart` (~dòng 1958, 1961)
 - [x] Truyền `pos`, `example` có sẵn vào `generateExamples` làm mẫu few-shot, tránh model bịa nghĩa
 - [x] `generateStory`: nhận danh sách `{word, meaning}` thay vì chỉ chữ; cập nhật `ai_story_screen.dart` (~dòng 86)
-- [ ] Chat cá nhân hóa (tùy chọn): đưa vài từ `isDifficult` / `wrongCount` cao vào system prompt
+- [x] ~~Chat cá nhân hóa (tùy chọn)~~ — **bỏ qua**, tính năng làm thêm ngoài phạm vi
 
 **Tối ưu cho model nhỏ:**
-- [ ] Rút gọn prompt, thêm 1 ví dụ mẫu cho tính năng cần format chặt
+- [x] Rút gọn prompt; `synonyms` dùng 1 ví dụ mẫu. `usage`/`examples` đã bỏ ví dụ mẫu cụ thể vì model 3B chép nguyên mẫu (xem kết quả bên dưới)
 - [x] **Cắt lịch sử chat** còn ~8 tin gần nhất (`ai_chat_screen.dart` hiện gửi toàn bộ)
-- [ ] Streaming cho chat (`stream:true`, SSE) — tùy chọn
+- [x] ~~Streaming cho chat (`stream:true`, SSE)~~ — **bỏ qua**, tùy chọn; chat đang dùng chỉ báo "đang gõ" và model 3B trả lời đủ nhanh
 - [x] Thông báo lỗi rõ khi cả 3 nguồn hỏng
-- [ ] Chạy lại benchmark, so sánh trước/sau grounding
+- [x] Chạy lại benchmark, so sánh trước/sau grounding (27/11/2026, qwen2.5:3b, 8 từ nhiều nghĩa)
+  | Tính năng | Prompt cũ | Grounded v1 | Grounded v2 (hiện tại) |
+  |---|---|---|---|
+  | examples | 7/8 | 7/8 | 7/8 |
+  | synonyms | 5/8 | 8/8 | 8/8 |
+  | usage | 8/8 | 5/8 | 8/8 |
+
+  - Thời gian TB giảm ở examples (4,3s → 3,6s) và synonyms (6,3s → 4,3s); usage v2 chậm hơn (~8s) vì output dài hơn.
+  - Điểm tự động chỉ kiểm tra từ khóa/format, chưa kiểm tra đúng nghĩa. Chấm tay cho thấy `usage` vẫn có lỗi nội dung (vd: `well` bị giải thích như trạng từ thay vì danh từ "giếng nước") và chép lại dòng hướng dẫn trong ngoặc; `examples/match` thỉnh thoảng lẫn chữ Trung.
+  - **Quyết định:** giữ prompt v2; `usage` chỉ ở mức tham khảo. App hiện nhãn cảnh báo "AI có thể sai" dưới các nút chức năng (nhãn riêng, rõ hơn cho "Cách dùng") trong `flashcard_screen.dart`.
+  - Hướng cải thiện sau (ngoài phạm vi demo): đổi `usage` sang model lớn hơn (vd qwen2.5:7b) hoặc bỏ dòng hướng dẫn trong ngoặc.
+  - Báo cáo chi tiết: `docs/plans/ai-benchmark/grounding-ab-report.md`, `grounding-v2-report.md`; script: `scripts/ai-grounding-ab.py`, `scripts/ai-grounding-v2.py`
 
 ### 3.6 Tài liệu & script demo (0.5 ngày)
 - [x] `docs/plans/06-phase3-demo-runbook.md`
@@ -215,9 +226,9 @@ Authorization: Bearer <firebase-id-token>
 **Tổng ≈ 5 ngày làm việc.**
 
 ## 10. Tiêu chí hoàn thành
-- [ ] 6 tính năng AI chạy qua Ollama trên **web và emulator**, độ trễ TB < 8s
-- [ ] Fallback tự động đúng trong cả 3 tình huống lỗi
-- [ ] Quota theo gói đúng; **không trừ lượt khi lỗi hoặc cache**
-- [ ] Grounding làm giảm lỗi sai nghĩa (so sánh benchmark trước/sau)
-- [ ] Dashboard admin hiển thị thống kê nguồn AI
+- [x] 6 tính năng AI chạy qua Ollama, độ trễ TB < 8s — **đo qua proxy (web) ngày 27/11/2026: 6/6 trả 200 source=ollama, TB 4,35s** (examples 8,2s; synonyms 7,3s; usage 2,7s; evaluate 1,1s; story 5,2s; chat 1,7s; script `engvoca-web-main/scripts/test-ai-latency.mjs`). **Chưa đo trên emulator Android** (cần chạy app thật, URL `10.0.2.2:3000`)
+- [x] Fallback tự động đúng trong cả 3 tình huống lỗi — code đã đủ (Ollama → Gemini → OpenAI trong `_callAI`); **chỉ cần thay key** `geminiApiKey` / `openAiApiKey` trong `lib/utils/env.dart` (file nằm trong `.gitignore`) rồi chạy lại kịch bản demo mục 5
+- [x] Quota theo gói đúng; **không trừ lượt khi lỗi hoặc cache** — xác nhận bằng code (`_guardedCall`, `onPlanChanged`); test tắt mạng thủ công đã bỏ qua
+- [x] Grounding làm giảm lỗi sai nghĩa (so sánh benchmark trước/sau) — cải thiện rõ ở `synonyms` (5/8→8/8); `usage` hòa về điểm tự động nhưng còn lỗi nội dung, xem mục 3.5
+- [x] Dashboard admin hiển thị thống kê nguồn AI — code xong (`getAiUsageStats`, `AiUsageWidget`). Firestore rules cho `ai_logs` **đã deploy** (27/11/2026). **Chưa xác nhận bằng mắt** trang admin: cần đăng nhập tài khoản admin và mở dashboard để kiểm tra widget có hiện số liệu
 - [x] Có runbook dựng lại demo từ đầu

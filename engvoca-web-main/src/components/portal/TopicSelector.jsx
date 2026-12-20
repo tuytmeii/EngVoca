@@ -46,6 +46,8 @@ export default function TopicSelector({
   selectedTopicId,
   onSelectTopic,
   progressMap = {},
+  effectivePlan = "free",
+  onLockedTopic,
   className = "",
 }) {
   const parentScrollRef = useRef(null);
@@ -112,6 +114,11 @@ export default function TopicSelector({
             const learned = progressMap[topic.id] || 0;
             const progressPct = total > 0 ? Math.min(100, Math.round((learned / total) * 100)) : 0;
 
+            const requiredPlan = String(topic.requiredPlan || topic.required_plan || "free").toLowerCase();
+            const planTier = { free: 0, plus: 1, premium: 2 };
+            const currentTier = planTier[effectivePlan] ?? 0;
+            const requiredTier = planTier[requiredPlan];
+            const locked = requiredTier === undefined || currentTier < requiredTier;
             let statusLabel = "";
             if (progressPct > 0 && progressPct < 100) statusLabel = "Đang học";
             else if (progressPct === 100) statusLabel = "Đã thuộc";
@@ -119,14 +126,15 @@ export default function TopicSelector({
             return (
               <button
                 key={topic.id}
-                onClick={() => onSelectTopic(topic.id)}
+                onClick={() => locked ? onLockedTopic?.(topic) : onSelectTopic(topic.id)}
                 className={`p-3.5 rounded-2xl border-2 text-left transition-all cursor-pointer flex flex-col gap-3 relative overflow-hidden ${
                   isSelected
                     ? "border-primary-500 bg-primary-50/50 shadow-sm"
                     : "border-[var(--border-color)] bg-[var(--surface)] hover:border-primary-200 hover:bg-gray-50"
                 }`}
               >
-                {isSelected && (
+                {locked && <span className={`absolute top-2 right-2 rounded-full px-2 py-1 text-[9px] font-extrabold ${requiredPlan === "premium" ? "bg-amber-100 text-amber-700" : "bg-indigo-100 text-indigo-700"}`}>🔒 {requiredPlan.toUpperCase()}</span>}
+                {isSelected && !locked && (
                   <div className="absolute top-3 right-3 text-primary-500 bg-white rounded-full">
                     <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
                       <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />

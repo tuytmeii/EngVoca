@@ -14,16 +14,30 @@ import '../models/study_session.dart';
 import 'settings_service.dart';
 import 'notification_service.dart';
 import 'gamification_service.dart';
+import 'subscription_service.dart';
 import '../models/content_update_info.dart';
 
 class SyncService {
   final DatabaseHelper _dbHelper = DatabaseHelper.instance;
   final FirebaseService _firebaseService = FirebaseService();
 
+  // Chỉ chạy một content sync tại một thời điểm: init, resume và pull-to-refresh
+  // có thể gọi chồng nhau, chạy song song sẽ nhân đôi delta download và checkpoint.
+  Future<ContentSyncStatus>? _contentSyncInFlight;
+  DateTime _lastContentSyncStart = DateTime.fromMillisecondsSinceEpoch(0);
+  static const int _contentSyncMinGapMs = 5000;
+
   static const String _lastSyncKey = 'last_sync_timestamp';
   static const String _localWordsVersionKey = 'local_words_version';
   static const String _localTopicsVersionKey = 'local_topics_version';
   static const String _lastContentCheckKey = 'last_content_check_at';
+
+  String _userKey(String base, [String? userId]) {
+    final uid = (userId != null && userId.isNotEmpty)
+        ? userId
+        : (_dbHelper.currentUserId ?? 'anonymous');
+    return '${base}_$uid';
+  }
 
   Timer? _autoSyncTimer;
 
@@ -53,10 +67,11 @@ class SyncService {
               ? progresses.length
               : i + batchSize;
           final batch = progresses.sublist(i, end);
-          
+
           try {
             await _firebaseService.syncWordProgress(userId, batch);
-            print('✅ Uploaded batch ${i ~/ batchSize + 1}: ${batch.length} records');
+            print(
+                '✅ Uploaded batch ${i ~/ batchSize + 1}: ${batch.length} records');
           } catch (e) {
             print('⚠️ Batch ${i ~/ batchSize + 1} failed: $e');
             // Continue with other batches instead of stopping entirely
@@ -66,44 +81,51 @@ class SyncService {
 
       // 3. ✅ ADVANCED QUERY: Compute aggregated stats from SQLite
       final aggregatedStats = await _computeAggregatedStats();
-      
+
       // 4. Update user progress and full profile
       final topics = await _dbHelper.getParentTopics();
       final totalWords = topics.fold(0, (sum, topic) => sum + topic.wordCount);
-      final learnedCount = topics.fold(0, (sum, topic) => sum + topic.learnedCount);
+      final learnedCount =
+          topics.fold(0, (sum, topic) => sum + topic.learnedCount);
 
       // Get local user profile to push all stats (streak, xp, level, etc.)
       final localUserMap = await _dbHelper.getLocalUser(userId);
       if (localUserMap != null) {
         final localUser = User.fromMap(localUserMap);
-        
+
         // ✅ FIX: Before upload, merge streak with Firebase (LWW)
         // Prevents local stale streak from overwriting a correct Firebase streak
         int uploadStreak = localUser.currentStreak;
         int uploadLongest = localUser.longestStreak;
         bool uploadGrace = localUser.usedGracePeriod;
         String? uploadLastStudy = localUser.lastStudyDate;
-        
+
         final firebaseDoc = await _firebaseService.getUserDoc(userId);
         if (firebaseDoc != null) {
           final fbStreak = (firebaseDoc['currentStreak'] as num?)?.toInt() ?? 0;
-          final fbLongest = (firebaseDoc['longestStreak'] as num?)?.toInt() ?? 0;
+          final fbLongest =
+              (firebaseDoc['longestStreak'] as num?)?.toInt() ?? 0;
           final fbLastStudy = firebaseDoc['lastStudyDate']?.toString();
           final fbGrace = firebaseDoc['usedGracePeriod'] == true;
-          
+
           // LWW for currentStreak based on lastStudyDate
-          if (fbLastStudy != null && (uploadLastStudy == null || fbLastStudy.compareTo(uploadLastStudy) > 0)) {
+          if (fbLastStudy != null &&
+              (uploadLastStudy == null ||
+                  fbLastStudy.compareTo(uploadLastStudy) > 0)) {
             uploadStreak = fbStreak;
             uploadGrace = fbGrace;
             uploadLastStudy = fbLastStudy;
-          } else if (uploadLastStudy != null && fbLastStudy != null && uploadLastStudy == fbLastStudy) {
+          } else if (uploadLastStudy != null &&
+              fbLastStudy != null &&
+              uploadLastStudy == fbLastStudy) {
             // Same date: take the higher streak (both studied same day)
             uploadStreak = math.max(uploadStreak, fbStreak);
           }
           uploadLongest = math.max(uploadLongest, fbLongest);
         }
 
-        // Update user stats with latest counts + aggregated stats + merged streak
+        // Keep server-owned subscription fields out of the full learning sync.
+        // They are refreshed by SubscriptionService from Firestore/IPN.
         final updatedUser = localUser.copyWith(
           totalWords: totalWords,
           learnedWords: learnedCount,
@@ -117,11 +139,13 @@ class SyncService {
           totalLapses: aggregatedStats['totalLapses'] as int,
           lastChangeSource: 'mobile',
         );
-        
+
         // Push full user profile to Firebase
         await _firebaseService.updateUser(updatedUser);
-        print('✅ Updated full user profile (streak: ${updatedUser.currentStreak}, level: ${updatedUser.level})');
-        print('✅ Aggregated stats pushed: topics=${(aggregatedStats['topicProgress'] as Map).length}, '
+        print(
+            '✅ Updated full user profile (streak: ${updatedUser.currentStreak}, level: ${updatedUser.level})');
+        print(
+            '✅ Aggregated stats pushed: topics=${(aggregatedStats['topicProgress'] as Map).length}, '
             'reviews=${aggregatedStats['totalReviews']}, lapses=${aggregatedStats['totalLapses']}');
 
         // ✅ Also update local SQLite users.words_learned to stay in sync
@@ -134,7 +158,8 @@ class SyncService {
         );
       } else {
         // Fallback if local user not found
-        await _firebaseService.updateUserProgress(userId, totalWords, learnedCount);
+        await _firebaseService.updateUserProgress(
+            userId, totalWords, learnedCount);
         // Still push aggregated stats separately
         await _firebaseService.updateAggregatedStats(
           userId,
@@ -179,7 +204,8 @@ class SyncService {
           final date = entry['date'] as String;
           final seconds = entry['study_time_seconds'] as int;
           final goalMinutes = entry['goal_minutes'] as int;
-          await _firebaseService.saveStudyTimeEntry(userId, date, seconds, goalMinutes);
+          await _firebaseService.saveStudyTimeEntry(
+              userId, date, seconds, goalMinutes);
         }
         print('✅ Uploaded ${studyHistory.length} study time entries');
       }
@@ -256,11 +282,13 @@ class SyncService {
       int totalReviews = 0;
       int totalLapses = 0;
       if (statsResult.isNotEmpty) {
-        totalReviews = (statsResult.first['total_reviews'] as num?)?.toInt() ?? 0;
+        totalReviews =
+            (statsResult.first['total_reviews'] as num?)?.toInt() ?? 0;
         totalLapses = (statsResult.first['total_lapses'] as num?)?.toInt() ?? 0;
       }
 
-      print('📊 Aggregated stats: ${topicProgress.length} topics, $totalReviews reviews, $totalLapses lapses');
+      print(
+          '📊 Aggregated stats: ${topicProgress.length} topics, $totalReviews reviews, $totalLapses lapses');
       return {
         'topicProgress': topicProgress,
         'totalReviews': totalReviews,
@@ -294,8 +322,26 @@ class SyncService {
       // ✅ 1. Lấy user info từ Firebase và cập nhật SQLite
       final firebaseUser = await _firebaseService.getUser(userId);
       if (firebaseUser != null) {
-        print('📥 Firebase user data: totalWords=${firebaseUser.totalWords}, learnedWords=${firebaseUser.learnedWords}, streak=${firebaseUser.currentStreak}, longest=${firebaseUser.longestStreak}');
-        
+        print(
+            '📥 Firebase user data: totalWords=${firebaseUser.totalWords}, learnedWords=${firebaseUser.learnedWords}, streak=${firebaseUser.currentStreak}, longest=${firebaseUser.longestStreak}');
+        final serverUserDoc = await _firebaseService.getUserDoc(userId);
+        final resetRaw = serverUserDoc?['learningResetAt'];
+        DateTime? serverResetAt;
+        if (resetRaw is Timestamp) {
+          serverResetAt = resetRaw.toDate();
+        } else if (resetRaw is String) {
+          serverResetAt = DateTime.tryParse(resetRaw);
+        }
+        final prefs = await SharedPreferences.getInstance();
+        final localResetMillis = prefs.getInt('learning_reset_at_$userId') ?? 0;
+        if (serverResetAt != null &&
+            serverResetAt.millisecondsSinceEpoch > localResetMillis) {
+          await _dbHelper.clearLearningProgress();
+          await prefs.setInt('learning_reset_at_$userId',
+              serverResetAt.millisecondsSinceEpoch);
+          print('🧹 Applied server learning reset before merging progress');
+        }
+
         final localUserMap = await _dbHelper.getLocalUser(userId);
         int newTotalPoints = firebaseUser.totalXp;
         int newLearnedWords = firebaseUser.learnedWords;
@@ -313,13 +359,15 @@ class SyncService {
           // Merge to prevent local data loss (e.g., from seed data) when syncing
           newTotalPoints = math.max(localXp, firebaseUser.totalXp);
           newLearnedWords = math.max(localLearned, firebaseUser.learnedWords);
-          
+
           // ✅ FIX: currentStreak uses LWW (last writer wins) based on lastStudyDate,
           // NOT math.max(). Streak CAN legitimately decrease (reset to 0).
           // longestStreak uses max() because it can only grow.
           final localLastStudy = localUserMap['last_study_date'] as String?;
           final firebaseLastStudy = firebaseUser.lastStudyDate;
-          if (firebaseLastStudy != null && (localLastStudy == null || firebaseLastStudy.compareTo(localLastStudy) >= 0)) {
+          if (firebaseLastStudy != null &&
+              (localLastStudy == null ||
+                  firebaseLastStudy.compareTo(localLastStudy) >= 0)) {
             // Firebase has same or newer lastStudyDate → trust Firebase streak
             newStreak = firebaseUser.currentStreak;
           } else {
@@ -348,32 +396,37 @@ class SyncService {
           isOnboarded: firebaseUser.isOnboarded,
           lastStudyDate: firebaseUser.lastStudyDate,
         );
-        print('✅ Synced Firebase user stats → SQLite (Merged XP: $newTotalPoints)');
+        print(
+            '✅ Synced Firebase user stats → SQLite (Merged XP: $newTotalPoints)');
       }
 
       // ✅ 2. Lấy word progress từ Firebase (Delta or Full)
       List<Map<String, dynamic>> cloudProgresses;
-      
-      if (deltaOnly) {
-        final lastSync = await getLastSyncTime();
+      final hasLocalProgress = await _dbHelper.hasLocalWordProgress();
+
+      if (deltaOnly && hasLocalProgress) {
+        final lastSync = await getLastSyncTime(userId: userId);
         if (lastSync != null) {
           // Delta Sync: only fetch records changed since last sync
-          cloudProgresses = await _firebaseService.getWordProgressSince(userId, lastSync);
+          cloudProgresses =
+              await _firebaseService.getWordProgressSince(userId, lastSync);
           print('📥 Delta sync: ${cloudProgresses.length} changed records');
         } else {
-          // First time sync: download everything
+          // First time sync for this user: download everything
           cloudProgresses = await _firebaseService.getWordProgressList(userId);
           print('📥 First sync: ${cloudProgresses.length} total records');
         }
       } else {
-        // Forced full download
+        // Forced full download (or local progress table is empty)
         cloudProgresses = await _firebaseService.getWordProgressList(userId);
         print('📥 Full download: ${cloudProgresses.length} total records');
       }
 
       if (cloudProgresses.isEmpty) {
         print('⚠️ No progress found on Firebase');
-        await _saveLastSyncTime();
+        await _dbHelper.syncLearnedFlagsFromProgress();
+        await _dbHelper.updateTopicCounts();
+        await _saveLastSyncTime(userId: userId);
         return;
       }
 
@@ -387,20 +440,26 @@ class SyncService {
 
       for (var data in cloudProgresses) {
         try {
-          final wordId = data['word_id'] as String? ?? data['wordId'] as String?;
+          final wordId =
+              data['word_id'] as String? ?? data['wordId'] as String?;
           if (wordId == null) continue;
-          
+
           final cloudProgress = UserWordProgress.fromMap(data);
           final localProgress = await _dbHelper.getWordProgress(wordId);
-          
+
           // ✅ LWW Conflict Resolution: chỉ ghi đè khi cloud mới hơn
           if (localProgress != null) {
-            final localTime = localProgress.updatedAt ?? localProgress.lastReviewDate ?? DateTime.fromMillisecondsSinceEpoch(0);
-            final cloudTime = cloudProgress.updatedAt ?? cloudProgress.lastReviewDate ?? DateTime.fromMillisecondsSinceEpoch(0);
-            
-            final cloudIsNewerByReviews = cloudProgress.reviewCount > localProgress.reviewCount;
+            final localTime = localProgress.updatedAt ??
+                localProgress.lastReviewDate ??
+                DateTime.fromMillisecondsSinceEpoch(0);
+            final cloudTime = cloudProgress.updatedAt ??
+                cloudProgress.lastReviewDate ??
+                DateTime.fromMillisecondsSinceEpoch(0);
+
+            final cloudIsNewerByReviews =
+                cloudProgress.reviewCount > localProgress.reviewCount;
             final cloudIsNewerByTime = cloudTime.isAfter(localTime);
-            
+
             if (!cloudIsNewerByReviews && !cloudIsNewerByTime) {
               skipCount++;
               continue;
@@ -408,19 +467,28 @@ class SyncService {
           }
 
           // ✅ Caculate XP if activity was done today on Web
-          final cloudTime = cloudProgress.updatedAt ?? cloudProgress.lastReviewDate ?? DateTime.fromMillisecondsSinceEpoch(0);
-          final isToday = cloudTime.year == now.year && cloudTime.month == now.month && cloudTime.day == now.day;
-          
+          final cloudTime = cloudProgress.updatedAt ??
+              cloudProgress.lastReviewDate ??
+              DateTime.fromMillisecondsSinceEpoch(0);
+          final isToday = cloudTime.year == now.year &&
+              cloudTime.month == now.month &&
+              cloudTime.day == now.day;
+
           if (isToday) {
             if (localProgress == null) {
-              webXpEarnedToday += (cloudProgress.status >= 2) ? 15 : (cloudProgress.reviewCount * 3);
-              webWordsReviewedToday += cloudProgress.reviewCount > 0 ? cloudProgress.reviewCount : 1;
+              webXpEarnedToday += (cloudProgress.status >= 2)
+                  ? 15
+                  : (cloudProgress.reviewCount * 3);
+              webWordsReviewedToday +=
+                  cloudProgress.reviewCount > 0 ? cloudProgress.reviewCount : 1;
             } else {
               if (localProgress.status < 2 && cloudProgress.status >= 2) {
                 webXpEarnedToday += 15;
                 webWordsReviewedToday += 1;
-              } else if (cloudProgress.reviewCount > localProgress.reviewCount) {
-                int diff = cloudProgress.reviewCount - localProgress.reviewCount;
+              } else if (cloudProgress.reviewCount >
+                  localProgress.reviewCount) {
+                int diff =
+                    cloudProgress.reviewCount - localProgress.reviewCount;
                 webXpEarnedToday += diff * 3;
                 webWordsReviewedToday += diff;
               }
@@ -432,7 +500,7 @@ class SyncService {
             final wordText = data['word'] as String;
             final meaning = data['meaning'] as String? ?? 'Không có nghĩa';
             final pronunciation = data['pronunciation'] as String? ?? '';
-            
+
             // Upsert into words table BEFORE marking as learned
             await _dbHelper.upsertCustomWord(
               id: wordId,
@@ -444,26 +512,25 @@ class SyncService {
 
           // Update local with cloud progress
           await _dbHelper.upsertWordProgress(cloudProgress);
-          // ✅ Chỉ mark learned khi từ đã được trả lời ĐÚNG (khớp Web: quality >= 3)
-          // repetition > 0: SM-2 chỉ tăng repetition khi quality >= 3
-          // status >= 2: Từ đã đạt mức Reviewing (cần quality >= 4 ít nhất 1 lần)
-          if (cloudProgress.repetition > 0 || cloudProgress.status >= 2) {
-             await _dbHelper.markWordAsLearned(wordId);
+          // Đánh dấu đã học cho mọi từ có tiến độ học (status > 0 hoặc repetition > 0)
+          if (cloudProgress.status > 0 || cloudProgress.repetition > 0) {
+            await _dbHelper.markWordAsLearned(wordId);
           }
-          
+
           successCount++;
-          
         } catch (e) {
           errorCount++;
           print('⚠️ Error processing progress record: $e');
         }
       }
 
-      print('✅ Download complete: $successCount updated, $skipCount skipped, $errorCount errors');
+      print(
+          '✅ Download complete: $successCount updated, $skipCount skipped, $errorCount errors');
 
       // ✅ Create a dummy StudySession to award "Today's XP" from Web activity
       if (webXpEarnedToday > 0) {
-        await GamificationService().addXp(userId, webXpEarnedToday, source: 'web_sync');
+        await GamificationService()
+            .addXp(userId, webXpEarnedToday, source: 'web_sync');
         await _dbHelper.insertStudySession(StudySession(
           sessionId: 'web_sync_${now.millisecondsSinceEpoch}',
           date: now,
@@ -471,10 +538,12 @@ class SyncService {
           wordsReviewed: webWordsReviewedToday,
           accuracyRate: 1.0,
         ));
-        print('🎉 Awarded $webXpEarnedToday XP for $webWordsReviewedToday words learned/reviewed on Web today!');
+        print(
+            '🎉 Awarded $webXpEarnedToday XP for $webWordsReviewedToday words learned/reviewed on Web today!');
       }
 
-      // ✅ 4. Update topic counts
+      // ✅ 4. Sync learned flags & update topic counts
+      await _dbHelper.syncLearnedFlagsFromProgress();
       await _dbHelper.updateTopicCounts();
       print('✅ Updated local topic counts');
 
@@ -482,7 +551,8 @@ class SyncService {
       // Cần làm vì downloadProgress ban đầu ghi giá trị cũ từ Firebase vào SQLite
       // nhưng sau khi download progress + updateTopicCounts, số thực tế có thể khác
       final freshTopics = await _dbHelper.getParentTopics();
-      final freshLearnedCount = freshTopics.fold(0, (sum, t) => sum + t.learnedCount);
+      final freshLearnedCount =
+          freshTopics.fold(0, (sum, t) => sum + t.learnedCount);
       final db = await _dbHelper.database;
       await db.update(
         'users',
@@ -493,17 +563,20 @@ class SyncService {
       print('✅ Synced users.words_learned = $freshLearnedCount (from topics)');
 
       // ✅ 5. Download & Restore Notification Settings
-      final cloudSettings = await _firebaseService.getNotificationSettings(userId);
+      final cloudSettings =
+          await _firebaseService.getNotificationSettings(userId);
       if (cloudSettings != null) {
         final settingsService = SettingsService.instance;
-        
+
         // Setup values
-        await settingsService.setStudyReminderEnabled(cloudSettings['studyReminderEnabled'] ?? true);
+        await settingsService.setStudyReminderEnabled(
+            cloudSettings['studyReminderEnabled'] ?? true);
         await settingsService.setStudyReminderTime(
           cloudSettings['studyReminderHour'] ?? 20,
           cloudSettings['studyReminderMinute'] ?? 0,
         );
-        await settingsService.setReviewReminderEnabled(cloudSettings['reviewReminderEnabled'] ?? true);
+        await settingsService.setReviewReminderEnabled(
+            cloudSettings['reviewReminderEnabled'] ?? true);
         await settingsService.setReviewReminderTime(
           cloudSettings['reviewReminderHour'] ?? 8,
           cloudSettings['reviewReminderMinute'] ?? 0,
@@ -528,11 +601,13 @@ class SyncService {
           final practiceResult = PracticeResult.fromMap(record);
           await _dbHelper.savePracticeResult(practiceResult);
         }
-        print('✅ Downloaded ${practiceRecords.length} practice records into SQLite');
+        print(
+            '✅ Downloaded ${practiceRecords.length} practice records into SQLite');
       }
 
       // ✅ 7. Download Study Time History
-      final studyTimeRecords = await _firebaseService.getStudyTimeHistory(userId);
+      final studyTimeRecords =
+          await _firebaseService.getStudyTimeHistory(userId);
       if (studyTimeRecords.isNotEmpty) {
         for (final record in studyTimeRecords) {
           final date = record['date'] as String;
@@ -540,7 +615,8 @@ class SyncService {
           final goalMinutes = record['goalMinutes'] as int;
           await _dbHelper.saveStudyTimeEntry(date, seconds, goalMinutes);
         }
-        print('✅ Downloaded ${studyTimeRecords.length} study time entries into SQLite');
+        print(
+            '✅ Downloaded ${studyTimeRecords.length} study time entries into SQLite');
       }
 
       // ✅ 8. Download Badges
@@ -571,7 +647,7 @@ class SyncService {
         print('✅ Merged counters from Firebase: $cloudCounters');
       }
 
-      await _saveLastSyncTime();
+      await _saveLastSyncTime(userId: userId);
     } catch (e) {
       print('❌ Download error: $e');
       rethrow;
@@ -592,8 +668,9 @@ class SyncService {
         return SmartSyncResult(needsSync: false, reason: 'No server data');
       }
 
-      final serverSource = serverDoc['lastChangeSource'] as String? ?? 'unknown';
-      
+      final serverSource =
+          serverDoc['lastChangeSource'] as String? ?? 'unknown';
+
       // Parse server timestamp
       DateTime? serverSyncedAt;
       final rawTs = serverDoc['lastSyncedAt'];
@@ -608,12 +685,12 @@ class SyncService {
       }
 
       // Compare with local last sync time
-      final localSyncTime = await getLastSyncTime();
-      
+      final localSyncTime = await getLastSyncTime(userId: userId);
+
       if (localSyncTime == null) {
         // Never synced before → need full download
         return SmartSyncResult(
-          needsSync: true, 
+          needsSync: true,
           reason: 'First time sync',
           source: serverSource,
           serverTime: serverSyncedAt,
@@ -630,7 +707,8 @@ class SyncService {
         );
       }
 
-      return SmartSyncResult(needsSync: false, reason: 'Local data is up to date');
+      return SmartSyncResult(
+          needsSync: false, reason: 'Local data is up to date');
     } catch (e) {
       print('❌ Smart sync check error: $e');
       return SmartSyncResult(needsSync: false, reason: 'Error: $e');
@@ -643,16 +721,21 @@ class SyncService {
 
   /// Kiểm tra xem có bản cập nhật hay không và trả về quyết định UX (Patch, Minor, Major).
   /// Chỉ tốn rất ít Read (1 cho version, 2 cho count aggregation).
-  Future<ContentUpdateInfo> checkContentUpdateNeeded({bool force = false}) async {
+  Future<ContentUpdateInfo> checkContentUpdateNeeded(
+      {bool force = false}) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final now = DateTime.now();
+      final checkKey = _userKey(_lastContentCheckKey);
+      final wordsVerKey = _userKey(_localWordsVersionKey);
+      final topicsVerKey = _userKey(_localTopicsVersionKey);
 
-      // Check throttle (30 mins)
+      // Short cooldown (60s) when not forced (e.g. app resume) so cold starts
+      // with force=true always see newly published admin updates immediately.
       if (!force) {
-        final lastCheckMillis = prefs.getInt(_lastContentCheckKey) ?? 0;
+        final lastCheckMillis = prefs.getInt(checkKey) ?? 0;
         final lastCheck = DateTime.fromMillisecondsSinceEpoch(lastCheckMillis);
-        if (now.difference(lastCheck).inMinutes < 30) {
+        if (now.difference(lastCheck).inSeconds < 60) {
           return ContentUpdateInfo(hasUpdate: false);
         }
       }
@@ -663,11 +746,22 @@ class SyncService {
 
       final serverWordsVersion = systemVer['wordsVersion'] as int? ?? 1;
       final serverTopicsVersion = systemVer['topicsVersion'] as int? ?? 1;
+      final serverPlansVersion = systemVer['plansVersion'] as int? ?? 1;
       final serverSchemaVersion = systemVer['schemaVersion'] as int? ?? 1;
-      final title = systemVer['latestUpdateTitle'] as String? ?? 'Cập nhật nội dung';
+      final title =
+          systemVer['latestUpdateTitle'] as String? ?? 'Cập nhật nội dung';
 
-      int localWordsVersion = prefs.getInt(_localWordsVersionKey) ?? 1;
-      int localTopicsVersion = prefs.getInt(_localTopicsVersionKey) ?? 1;
+      final localPlansVersion = prefs.getInt('local_plans_version') ?? 0;
+      if (serverPlansVersion > localPlansVersion) {
+        SubscriptionService().invalidatePlanCache();
+        await SubscriptionService().getAllAiDailyLimits(forceRefresh: true);
+        await prefs.setInt('local_plans_version', serverPlansVersion);
+      }
+
+      // Fresh installs / new user DBs must compare from version zero so the
+      // published releases are downloaded instead of being skipped.
+      int localWordsVersion = prefs.getInt(wordsVerKey) ?? 0;
+      int localTopicsVersion = prefs.getInt(topicsVerKey) ?? 0;
       int localSchemaVersion = prefs.getInt('local_schema_version') ?? 1;
 
       // 2. Check if we need schema migration
@@ -681,13 +775,15 @@ class SyncService {
       }
 
       // 3. Check for regular updates
-      if (serverWordsVersion <= localWordsVersion && serverTopicsVersion <= localTopicsVersion) {
-        await prefs.setInt(_lastContentCheckKey, now.millisecondsSinceEpoch);
+      if (serverWordsVersion <= localWordsVersion &&
+          serverTopicsVersion <= localTopicsVersion) {
+        await prefs.setInt(checkKey, now.millisecondsSinceEpoch);
         return ContentUpdateInfo(hasUpdate: false);
       }
 
       // 4. Get exact delta counts
-      final counts = await _firebaseService.getDeltaCounts(localWordsVersion, localTopicsVersion);
+      final counts = await _firebaseService.getDeltaCounts(
+          localWordsVersion, localTopicsVersion);
       final deltaWords = counts['words'] ?? 0;
       final deltaTopics = counts['topics'] ?? 0;
       final totalChanges = deltaWords + deltaTopics;
@@ -709,7 +805,6 @@ class SyncService {
         deltaWords: deltaWords,
         deltaTopics: deltaTopics,
       );
-
     } catch (e) {
       print('⚠️ Error in checkContentUpdateNeeded: $e');
       return ContentUpdateInfo(hasUpdate: false);
@@ -723,15 +818,41 @@ class SyncService {
   /// Download and sync content delta.
   /// LƯU Ý: Không dùng force parameter nữa, hãy dùng checkContentUpdateNeeded trước.
   Future<ContentSyncStatus> syncContentData({bool force = false}) async {
+    // Đóng nối các lần gọi chồng: nếu sync đang chạy và lần gọi mới trong khoảng
+    // gap an toàn thì trả về future đang chạy thay vì download trùng.
+    final inFlight = _contentSyncInFlight;
+    final sinceLast =
+        DateTime.now().difference(_lastContentSyncStart).inMilliseconds;
+    if (inFlight != null && sinceLast < _contentSyncMinGapMs) {
+      print('⏭️ Content sync đã đang chạy, reuse future hiện tại');
+      return inFlight;
+    }
+
+    final completerSync = _runContentSync(force: force);
+    _contentSyncInFlight = completerSync;
+    _lastContentSyncStart = DateTime.now();
+    try {
+      return await completerSync;
+    } finally {
+      if (identical(_contentSyncInFlight, completerSync)) {
+        _contentSyncInFlight = null;
+      }
+    }
+  }
+
+  Future<ContentSyncStatus> _runContentSync({bool force = false}) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final lastCheckMillis = prefs.getInt(_lastContentCheckKey) ?? 0;
+      final checkKey = _userKey(_lastContentCheckKey);
+      final wordsVerKey = _userKey(_localWordsVersionKey);
+      final topicsVerKey = _userKey(_localTopicsVersionKey);
+      final lastCheckMillis = prefs.getInt(checkKey) ?? 0;
       final now = DateTime.now();
 
-      // 1. Throttle: Chỉ check mỗi 30 phút trừ khi force
+      // 1. Short cooldown unless force=true
       if (!force && lastCheckMillis > 0) {
         final lastCheck = DateTime.fromMillisecondsSinceEpoch(lastCheckMillis);
-        if (now.difference(lastCheck).inMinutes < 30) {
+        if (now.difference(lastCheck).inSeconds < 60) {
           return ContentSyncStatus.idle; // Chưa đến lúc
         }
       }
@@ -746,59 +867,65 @@ class SyncService {
 
       final serverWordsVersion = systemVer['wordsVersion'] as int? ?? 1;
       final serverTopicsVersion = systemVer['topicsVersion'] as int? ?? 1;
+      final serverPlansVersion = systemVer['plansVersion'] as int? ?? 1;
 
-      int localWordsVersion = prefs.getInt(_localWordsVersionKey) ?? 1;
-      int localTopicsVersion = prefs.getInt(_localTopicsVersionKey) ?? 1;
+      final localPlansVer = prefs.getInt('local_plans_version') ?? 0;
+      if (serverPlansVersion > localPlansVer) {
+        SubscriptionService().invalidatePlanCache();
+        await SubscriptionService().getAllAiDailyLimits(forceRefresh: true);
+        await prefs.setInt('local_plans_version', serverPlansVersion);
+      }
+
+      // Version zero is the safe baseline for a fresh install. Starting at
+      // version 1 can permanently skip the first published release.
+      int localWordsVersion = prefs.getInt(wordsVerKey) ?? 0;
+      int localTopicsVersion = prefs.getInt(topicsVerKey) ?? 0;
 
       bool hasUpdates = false;
 
-      // 3. Sync Topics
+      List<Map<String, dynamic>> topicsDelta = const [];
+      List<Map<String, dynamic>> wordsDelta = const [];
       if (serverTopicsVersion > localTopicsVersion) {
         hasUpdates = true;
-        final topicsDelta = await _firebaseService.getTopicsDelta(localTopicsVersion);
-        for (final topic in topicsDelta) {
-          await _dbHelper.upsertTopic(topic);
-        }
-        await prefs.setInt(_localTopicsVersionKey, serverTopicsVersion);
-        print('✅ Đồng bộ xong ${topicsDelta.length} topics');
+        topicsDelta = await _firebaseService.getTopicsDelta(localTopicsVersion);
       }
-
-      // 4. Sync Words
       if (serverWordsVersion > localWordsVersion) {
         hasUpdates = true;
-        final wordsDelta = await _firebaseService.getWordsDelta(localWordsVersion);
-        for (final word in wordsDelta) {
-          await _dbHelper.upsertWord(word);
-        }
-        await prefs.setInt(_localWordsVersionKey, serverWordsVersion);
+        wordsDelta = await _firebaseService.getWordsDelta(localWordsVersion);
+      }
+
+      // Apply both deltas atomically. If either upsert fails, neither
+      // checkpoint is advanced and the next retry can safely replay them.
+      if (topicsDelta.isNotEmpty || wordsDelta.isNotEmpty) {
+        await _dbHelper.upsertContentDelta(
+            topics: topicsDelta, words: wordsDelta);
+      }
+      if (serverTopicsVersion > localTopicsVersion) {
+        await prefs.setInt(topicsVerKey, serverTopicsVersion);
+        print('✅ Đồng bộ xong ${topicsDelta.length} topics');
+      }
+      if (serverWordsVersion > localWordsVersion) {
+        await prefs.setInt(wordsVerKey, serverWordsVersion);
         print('✅ Đồng bộ xong ${wordsDelta.length} words');
       }
 
-      // 5. HOTFIX: Tự động sửa lỗi dữ liệu is_learned
-      // a) Đánh dấu is_learned = 0 cho từ nào CÓ tiến trình học (status > 0)
-      // b) Reset is_learned = 1 cho từ nào KHÔNG có tiến trình hợp lệ
-      try {
+      // Versioned repair: run once per local database generation rather than
+      // rewriting every word on every content check.
+      final learnedRepairKey =
+          'is_learned_repair_v1_${_dbHelper.currentUserId ?? 'anonymous'}';
+      if (prefs.getBool(learnedRepairKey) != true) {
         final db = await _dbHelper.database;
-        // Đánh dấu đã học cho từ có tiến trình
-        await db.rawUpdate('''
-          UPDATE words 
-          SET is_learned = 0 
-          WHERE is_learned = 1 
-          AND id IN (
-            SELECT word_id FROM user_word_progress WHERE status > 0
-          )
-        ''');
-        // Reset từ bị đánh dấu sai (is_learned=0 nhưng không có tiến trình)
-        await db.rawUpdate('''
-          UPDATE words 
-          SET is_learned = 1 
-          WHERE is_learned = 0 
-          AND id NOT IN (
-            SELECT word_id FROM user_word_progress WHERE status > 0
-          )
-        ''');
-      } catch (e) {
-        print('⚠️ Hotfix is_learned error: $e');
+        await db.transaction((txn) async {
+          await txn.rawUpdate('''
+            UPDATE words SET is_learned = 0
+            WHERE id IN (SELECT word_id FROM user_word_progress WHERE status > 0)
+          ''');
+          await txn.rawUpdate('''
+            UPDATE words SET is_learned = 1
+            WHERE id NOT IN (SELECT word_id FROM user_word_progress WHERE status > 0)
+          ''');
+        });
+        await prefs.setBool(learnedRepairKey, true);
       }
 
       // 6. Cập nhật lại số đếm sau khi sync hoặc hotfix
@@ -806,17 +933,49 @@ class SyncService {
         await _dbHelper.updateTopicCounts();
       }
 
-      // 7. Lưu lại schema version nếu có
+      // 7. Schema migration versioned: chỉ nâng schema khi server yêu cầu và
+      // mọi migration step đã chạy thành công; lỗi giữ version cũ để retry.
       final serverSchemaVersion = systemVer['schemaVersion'] as int? ?? 1;
-      await prefs.setInt('local_schema_version', serverSchemaVersion);
+      final localSchemaVersion = prefs.getInt('local_schema_version') ?? 1;
+      if (serverSchemaVersion > localSchemaVersion) {
+        await _runSchemaMigrations(
+            from: localSchemaVersion, to: serverSchemaVersion);
+        await prefs.setInt('local_schema_version', serverSchemaVersion);
+        print('✅ Schema migrated v$localSchemaVersion → v$serverSchemaVersion');
+      }
 
       // 8. Cập nhật mốc thời gian check
-      await prefs.setInt(_lastContentCheckKey, now.millisecondsSinceEpoch);
+      await prefs.setInt(_userKey(_lastContentCheckKey), now.millisecondsSinceEpoch);
 
       return hasUpdates ? ContentSyncStatus.success : ContentSyncStatus.latest;
     } catch (e) {
       print('❌ Lỗi đồng bộ nội dung: $e');
       return ContentSyncStatus.failed;
+    }
+  }
+
+  /// Chạy các migration step theo thứ tự từ `from` đến `to`. Mỗi step là idempotent;
+  /// thêm migration mới bằng cách thêm case với số version cao hơn.
+  Future<void> _runSchemaMigrations(
+      {required int from, required int to}) async {
+    final db = await _dbHelper.database;
+    for (var v = from + 1; v <= to; v++) {
+      print('🔧 Running schema migration v$v');
+      switch (v) {
+        case 2:
+          // v2: đảm bảo index topic_id/word và cột deleted tồn tại (idempotent).
+          await db.execute(
+              'CREATE INDEX IF NOT EXISTS idx_words_topic ON words(topic_id, word)');
+          await db.execute(
+              'CREATE INDEX IF NOT EXISTS idx_words_deleted ON words(deleted, topic_id)');
+          break;
+        default:
+          // Migration chưa định nghĩa: không có thao tác nào nhưng vẫn ghi nhận
+          // version để không chạy lại; schema hiện tại tương thích vì các bước
+          // cấu trúc đã được _verifyTables/_migrateTables xử lý lúc mở DB.
+          print('ℹ️ No explicit migration step for schema v$v');
+          break;
+      }
     }
   }
 
@@ -833,7 +992,7 @@ class SyncService {
 
     try {
       print('🔄 Starting full sync for user: $userId');
-      
+
       // ✅ 1. Content Sync (Topics/Words)
       await syncContentData(force: true);
 
@@ -842,7 +1001,7 @@ class SyncService {
 
       // ✅ 3. Upload local progress to Firebase
       await syncData(userId);
-      
+
       print('✅ Full sync complete');
     } catch (e) {
       print('❌ Full sync error: $e');
@@ -850,20 +1009,19 @@ class SyncService {
     }
   }
 
-
-
   /// Get last sync time
-  Future<DateTime?> getLastSyncTime() async {
+  Future<DateTime?> getLastSyncTime({String? userId}) async {
     final prefs = await SharedPreferences.getInstance();
-    final timestamp = prefs.getInt(_lastSyncKey);
+    final timestamp = prefs.getInt(_userKey(_lastSyncKey, userId));
     if (timestamp == null) return null;
     return DateTime.fromMillisecondsSinceEpoch(timestamp);
   }
 
   /// Save last sync time
-  Future<void> _saveLastSyncTime() async {
+  Future<void> _saveLastSyncTime({String? userId}) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setInt(_lastSyncKey, DateTime.now().millisecondsSinceEpoch);
+    await prefs.setInt(
+        _userKey(_lastSyncKey, userId), DateTime.now().millisecondsSinceEpoch);
     print('💾 Saved sync timestamp');
   }
 
@@ -900,7 +1058,7 @@ class SyncService {
   /// if current time matches the scheduled sync time
   void startAutoSyncTimer(String userId) {
     stopAutoSyncTimer();
-    
+
     final settings = SettingsService.instance;
     if (!settings.getAutoSyncEnabled()) {
       print('⏭️ Auto-sync is disabled');
@@ -908,7 +1066,7 @@ class SyncService {
     }
 
     print('⏰ Starting auto-sync timer for user: $userId');
-    
+
     _autoSyncTimer = Timer.periodic(const Duration(minutes: 1), (timer) {
       _checkAndAutoSync(userId);
     });
@@ -935,7 +1093,7 @@ class SyncService {
       if (lastSync != null && now.difference(lastSync).inMinutes < 30) {
         return;
       }
-      
+
       print('🔄 Scheduled auto-sync triggered at ${now.hour}:${now.minute}');
       try {
         await fullSync(userId);
@@ -962,5 +1120,6 @@ class SmartSyncResult {
   });
 
   @override
-  String toString() => 'SmartSyncResult(needsSync=$needsSync, reason=$reason, source=$source)';
+  String toString() =>
+      'SmartSyncResult(needsSync=$needsSync, reason=$reason, source=$source)';
 }

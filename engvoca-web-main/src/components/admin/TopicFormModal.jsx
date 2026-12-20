@@ -35,6 +35,7 @@ export default function TopicFormModal({
     order_index: 0,
     image_url: "",
     status: "published",
+    requiredPlan: "free",
   });
 
   useEffect(() => {
@@ -48,13 +49,14 @@ export default function TopicFormModal({
         order_index: initialData.order_index || 0,
         image_url: initialData.image_url || "",
         status: initialData.status || "published",
+        requiredPlan: initialData.requiredPlan || "free",
       });
       setIsChild(!!initialData.parent_id);
     } else {
       setForm({
         name: "", description: "", icon_url: "📚",
         color_hex: "#3b82f6", parent_id: initialParentId || null, order_index: 0, image_url: "",
-        status: "published",
+        status: "published", requiredPlan: "free",
       });
       setIsChild(!!initialParentId);
     }
@@ -233,7 +235,20 @@ export default function TopicFormModal({
                   </div>
                 </div>
 
-                {/* Icon picker */}
+                {/* Required plan */}
+                <div>
+                  <label className="block text-xs font-semibold text-gray-600 mb-1.5">Gói yêu cầu để học</label>
+                  <select
+                    value={form.requiredPlan || "free"}
+                    onChange={(e) => setForm(f => ({ ...f, requiredPlan: e.target.value }))}
+                    className="w-full px-4 py-2.5 bg-surface border border-border-color rounded-xl text-sm outline-none cursor-pointer"
+                  >
+                    <option value="free">FREE — Ai cũng học được</option>
+                    <option value="plus">PLUS — Cần gói Plus</option>
+                    <option value="premium">PREMIUM — Cần gói Premium</option>
+                  </select>
+                </div>
+
                 <div>
                   <label className="block text-xs font-semibold text-gray-600 mb-1.5">Icon</label>
                   <div className="flex flex-wrap gap-2">

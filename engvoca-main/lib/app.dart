@@ -18,6 +18,7 @@ import 'providers/study_timer_provider.dart';
 import 'services/system_config_service.dart';
 import 'screens/onboarding/onboarding_screen.dart';
 import 'theme/app_theme.dart';
+import 'services/app_navigator.dart';
 
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
@@ -36,6 +37,7 @@ class MyApp extends StatelessWidget {
           return MaterialApp(
             title: AppStrings.appName,
             debugShowCheckedModeBanner: false,
+            navigatorKey: appNavigatorKey,
             
             // ⭐ Theme Mode
             themeMode: themeProvider.themeMode,

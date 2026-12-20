@@ -1,14 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'dart:io';
+import 'dart:typed_data';
 import '../services/auth_service.dart';
 import '../firebase/firebase_service.dart';
-import '../models/user.dart' as app_user;
 import '../utils/constants.dart';
 import '../theme/theme_extensions.dart';
 import '../widgets/common/app_card.dart';
-import 'package:path_provider/path_provider.dart';
-import 'package:path/path.dart' as path;
 import '../db/database_helper.dart';
 
 class ProfileScreen extends StatefulWidget {
@@ -23,7 +21,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   final _firebaseService = FirebaseService();
   final _nameController = TextEditingController();
   final _formKey = GlobalKey<FormState>();
-  
+
   File? _selectedImage;
   bool _isLoading = false;
   bool _isEditing = false;
@@ -45,7 +43,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final firebaseUser = _authService.currentUser;
     if (firebaseUser != null) {
       _nameController.text = firebaseUser.displayName ?? '';
-      
+
       final userData = await _firebaseService.getUser(firebaseUser.uid);
       if (userData != null && mounted) {
         setState(() {
@@ -57,7 +55,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Future<void> _pickImage() async {
     final picker = ImagePicker();
-    
+
     final choice = await showModalBottomSheet<ImageSource>(
       context: context,
       backgroundColor: context.cardColor,
@@ -95,18 +93,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
-  Future<String> _saveAvatarToAppDir(File pickedImage) async {
-    final appDir = await getApplicationDocumentsDirectory();
-    final avatarDir = Directory('${appDir.path}/avatars');
-    if (!avatarDir.existsSync()) {
-      avatarDir.createSync(recursive: true);
-    }
-
-    final fileName = 'avatar_${DateTime.now().millisecondsSinceEpoch}${path.extension(pickedImage.path)}';
-    final savedImage = await pickedImage.copy('${avatarDir.path}/$fileName');
-    return savedImage.path;
-  }
-
   Future<void> _saveProfile() async {
     if (!_formKey.currentState!.validate()) return;
 
@@ -118,38 +104,35 @@ class _ProfileScreenState extends State<ProfileScreen> {
         throw Exception('Không tìm thấy người dùng');
       }
 
-      await firebaseUser.updateDisplayName(_nameController.text);
-      await _authService.reloadUser();
-
-      final currentUserData = await _firebaseService.getUser(firebaseUser.uid);
-      String avatarUrl = currentUserData?.avatar ?? "assets/images/default_avatar.png";
-      
+      final displayName = _nameController.text.trim();
+      String? avatarUrl;
       if (_selectedImage != null) {
-        avatarUrl = await _saveAvatarToAppDir(_selectedImage!);
+        final bytes = await _selectedImage!.readAsBytes();
+        avatarUrl = _firebaseService.buildAvatarDataUri(
+          Uint8List.fromList(bytes),
+          extension: _selectedImage!.path.toLowerCase().endsWith('.png')
+              ? '.png'
+              : '.jpg',
+        );
+        if (avatarUrl.length > 900 * 1024) {
+          throw Exception('Ảnh quá lớn sau khi nén. Vui lòng chọn ảnh khác.');
+        }
       }
 
-      final updatedUser = app_user.User(
-        id: firebaseUser.uid,
-        email: firebaseUser.email!,
-        displayName: _nameController.text,
-        avatar: avatarUrl,
-        createdAt: currentUserData?.createdAt ?? DateTime.now(),
-        lastLoginAt: DateTime.now(),
-        totalWords: currentUserData?.totalWords ?? 0,
-        learnedWords: currentUserData?.learnedWords ?? 0,
-      );
+      final profileFields = <String, dynamic>{'displayName': displayName};
+      if (avatarUrl != null) profileFields['avatar'] = avatarUrl;
+      await _firebaseService.updateProfileFields(
+          firebaseUser.uid, profileFields);
+      await firebaseUser.updateDisplayName(displayName);
+      await _authService.reloadUser();
 
+      // Chỉ đồng bộ các trường hồ sơ vào SQLite; các cột học tập hiện có được giữ nguyên.
       await DatabaseHelper.instance.upsertUser(
         id: firebaseUser.uid,
-        name: _nameController.text,
-        email: firebaseUser.email!,
+        name: displayName,
+        email: firebaseUser.email ?? '',
         avatarUrl: avatarUrl,
-        level: 1,
-        totalPoints: currentUserData?.totalWords ?? 0,
-        wordsLearned: currentUserData?.learnedWords ?? 0,
       );
-      
-      await _firebaseService.updateUser(updatedUser);
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -158,9 +141,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
             backgroundColor: AppConstants.secondaryColor,
           ),
         );
-        
+
         setState(() {
-          _currentAvatarUrl = avatarUrl;
+          if (avatarUrl != null) _currentAvatarUrl = avatarUrl;
           _selectedImage = null;
           _isEditing = false;
         });
@@ -181,6 +164,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
         setState(() => _isLoading = false);
       }
     }
+  }
+
+  Widget _buildAvatarFallback(String? displayName) {
+    final initial = (displayName == null || displayName.trim().isEmpty)
+        ? 'U'
+        : displayName.trim().characters.first.toUpperCase();
+    return Center(
+      child: Text(
+        initial,
+        style: const TextStyle(
+          fontSize: 60,
+          fontWeight: FontWeight.bold,
+          color: Colors.white,
+        ),
+      ),
+    );
   }
 
   @override
@@ -239,37 +238,41 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 height: 140,
                               ),
                             )
-                          : _currentAvatarUrl != null && _currentAvatarUrl!.startsWith('/')
-                          ? ClipOval(
-                              child: Image.file(
-                                File(_currentAvatarUrl!),
-                                fit: BoxFit.cover,
-                                width: 140,
-                                height: 140,
-                                errorBuilder: (context, error, stackTrace) {
-                                  return Center(
-                                    child: Text(
-                                      user?.displayName?.substring(0, 1).toUpperCase() ?? 'U',
-                                      style: const TextStyle(
-                                        fontSize: 60,
-                                        fontWeight: FontWeight.bold,
-                                        color: Colors.white,
+                          : _currentAvatarUrl != null &&
+                                  _currentAvatarUrl!.startsWith('/')
+                              ? ClipOval(
+                                  child: Image.file(
+                                    File(_currentAvatarUrl!),
+                                    fit: BoxFit.cover,
+                                    width: 140,
+                                    height: 140,
+                                    errorBuilder: (context, error, stackTrace) {
+                                      return _buildAvatarFallback(
+                                          user?.displayName);
+                                    },
+                                  ),
+                                )
+                              : _currentAvatarUrl != null &&
+                                      (_currentAvatarUrl!
+                                              .startsWith('http://') ||
+                                          _currentAvatarUrl!
+                                              .startsWith('https://') ||
+                                          _currentAvatarUrl!
+                                              .startsWith('data:image'))
+                                  ? ClipOval(
+                                      child: Image.network(
+                                        _currentAvatarUrl!,
+                                        fit: BoxFit.cover,
+                                        width: 140,
+                                        height: 140,
+                                        errorBuilder:
+                                            (context, error, stackTrace) {
+                                          return _buildAvatarFallback(
+                                              user?.displayName);
+                                        },
                                       ),
-                                    ),
-                                  );
-                                },
-                              ),
-                            )
-                          : Center(
-                              child: Text(
-                                user?.displayName?.substring(0, 1).toUpperCase() ?? 'U',
-                                style: const TextStyle(
-                                  fontSize: 60,
-                                  fontWeight: FontWeight.bold,
-                                  color: Colors.white,
-                                ),
-                              ),
-                            ),
+                                    )
+                                  : _buildAvatarFallback(user?.displayName),
                     ),
                   ),
                   if (_isEditing)
@@ -307,52 +310,53 @@ class _ProfileScreenState extends State<ProfileScreen> {
               // Name field
               AppCard(
                 child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Icon(
-                            Icons.person,
-                            color: context.primaryColor,
-                            size: 24,
-                          ),
-                          const SizedBox(width: 12),
-                          Text(
-                            'Tên hiển thị',
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.bold,
-                              color: context.textSecondary,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      TextFormField(
-                        controller: _nameController,
-                        enabled: _isEditing,
-                        decoration: InputDecoration(
-                          hintText: 'Nhập tên của bạn',
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(AppConstants.radiusSmall),
-                          ),
-                          filled: true,
-                          fillColor: _isEditing
-                              ? context.surfaceColor
-                              : context.subtleBackground,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.person,
+                          color: context.primaryColor,
+                          size: 24,
                         ),
-                        validator: (value) {
-                          if (value == null || value.trim().isEmpty) {
-                            return 'Vui lòng nhập tên';
-                          }
-                          if (value.length < 2) {
-                            return 'Tên phải có ít nhất 2 ký tự';
-                          }
-                          return null;
-                        },
+                        const SizedBox(width: 12),
+                        Text(
+                          'Tên hiển thị',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                            color: context.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: _nameController,
+                      enabled: _isEditing,
+                      decoration: InputDecoration(
+                        hintText: 'Nhập tên của bạn',
+                        border: OutlineInputBorder(
+                          borderRadius:
+                              BorderRadius.circular(AppConstants.radiusSmall),
+                        ),
+                        filled: true,
+                        fillColor: _isEditing
+                            ? context.surfaceColor
+                            : context.subtleBackground,
                       ),
-                    ],
-                  ),
+                      validator: (value) {
+                        if (value == null || value.trim().isEmpty) {
+                          return 'Vui lòng nhập tên';
+                        }
+                        if (value.length < 2) {
+                          return 'Tên phải có ít nhất 2 ký tự';
+                        }
+                        return null;
+                      },
+                    ),
+                  ],
+                ),
               ),
 
               const SizedBox(height: AppConstants.paddingMedium),
@@ -360,62 +364,63 @@ class _ProfileScreenState extends State<ProfileScreen> {
               // Email field (readonly)
               AppCard(
                 child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Icon(
-                            Icons.email,
-                            color: context.primaryColor,
-                            size: 24,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.email,
+                          color: context.primaryColor,
+                          size: 24,
+                        ),
+                        const SizedBox(width: 12),
+                        Text(
+                          'Email',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                            color: context.textSecondary,
                           ),
-                          const SizedBox(width: 12),
-                          Text(
-                            'Email',
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.bold,
-                              color: context.textSecondary,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: context.subtleBackground,
+                        borderRadius:
+                            BorderRadius.circular(AppConstants.radiusSmall),
+                        border: Border.all(
+                          color: context.dividerColor,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              user?.email ?? '',
+                              style: const TextStyle(fontSize: 16),
                             ),
+                          ),
+                          Icon(
+                            Icons.lock,
+                            size: 16,
+                            color: context.textTertiary,
                           ),
                         ],
                       ),
-                      const SizedBox(height: 12),
-                      Container(
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: context.subtleBackground,
-                          borderRadius: BorderRadius.circular(AppConstants.radiusSmall),
-                          border: Border.all(
-                            color: context.dividerColor,
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                user?.email ?? '',
-                                style: const TextStyle(fontSize: 16),
-                              ),
-                            ),
-                            Icon(
-                              Icons.lock,
-                              size: 16,
-                              color: context.textTertiary,
-                            ),
-                          ],
-                        ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Email không thể thay đổi',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: context.textTertiary,
                       ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Email không thể thay đổi',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: context.textTertiary,
-                        ),
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
+                ),
               ),
 
               const SizedBox(height: AppConstants.paddingLarge),

@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:google_generative_ai/google_generative_ai.dart';
 import 'package:http/http.dart' as http;
 import '../utils/env.dart';
 import 'subscription_service.dart';
+import 'app_navigator.dart';
+import '../widgets/paywall_dialog.dart';
+import '../widgets/quota_dialog.dart';
 
 /// Ném ra khi cả Local AI (Ollama), Gemini và OpenAI đều không trả được kết quả.
 class _AllSourcesFailed implements Exception {
@@ -14,12 +16,45 @@ class _AllSourcesFailed implements Exception {
   String toString() => 'AllSourcesFailed(proxy: $proxyReason)';
 }
 
+/// Server-side AI quota has been exhausted. This must not fall back to cloud AI.
+class QuotaExceededException implements Exception {
+  final String plan;
+  final int limit;
+  final int used;
+  final DateTime? resetAt;
+
+  const QuotaExceededException({
+    required this.plan,
+    required this.limit,
+    required this.used,
+    this.resetAt,
+  });
+
+  @override
+  String toString() => 'AI quota exceeded ($used/$limit, plan=$plan)';
+}
+
+/// Server rejected advanced AI feature because user's current plan is too low.
+class FeaturePlanRequiredException implements Exception {
+  final String feature;
+  final String requiredPlan;
+
+  const FeaturePlanRequiredException({
+    required this.feature,
+    required this.requiredPlan,
+  });
+
+  @override
+  String toString() => 'Feature $feature requires $requiredPlan';
+}
+
 class AiService {
   static final AiService _instance = AiService._internal();
   factory AiService() => _instance;
-  AiService._internal();
-
-  GenerativeModel? _model;
+  AiService._internal() {
+    // Keep the compatibility hook for payment/subscription changes.
+    SubscriptionService.onPlanChanged = resetPlanCache;
+  }
 
   /// Nguon tra loi cua lan goi gan nhat: 'local' (Ollama), 'cache', 'cloud' (Gemini/OpenAI)
   String lastAiSource = 'cloud';
@@ -27,7 +62,9 @@ class AiService {
   /// Ly do proxy that bai o lan goi gan nhat (ollama_down, bad_output, ...)
   String? _lastProxyReason;
 
-  static const Duration _proxyTimeout = Duration(seconds: 18);
+  // Proxy can queue behind another local-model request; keep this above the
+  // server Ollama/cloud timeout chain so the app does not cancel valid replies.
+  static const Duration _proxyTimeout = Duration(seconds: 60);
   static const int _maxChatHistory = 8;
 
   // ✅ Rate limiting
@@ -39,91 +76,39 @@ class AiService {
   // ✅ Cache kết quả AI đã gọi (tránh gọi lại cùng prompt)
   final Map<String, String> _responseCache = {};
 
-  // ✅ VIP Subscription check
-  final SubscriptionService _subscriptionService = SubscriptionService();
-  String? _cachedUserPlan;
-  DateTime? _planCachedAt;
-  static const Duration _planCacheTtl = Duration(seconds: 60);
-
-  // Flags set by _callAI/_handleError so _guardedCall knows whether to charge a quota unit
+  // Flags set by _callAI/_handleError so _guardedCall knows whether a result was cached/failed
   bool _lastFromCache = false;
   bool _lastFailed = false;
 
-  Future<String> _getPlan() async {
-    final now = DateTime.now();
-    if (_cachedUserPlan == null ||
-        _planCachedAt == null ||
-        now.difference(_planCachedAt!) > _planCacheTtl) {
-      _cachedUserPlan = await _subscriptionService.getCurrentPlan();
-      _planCachedAt = now;
-    }
-    return _cachedUserPlan!;
-  }
+  /// Kept as a no-op compatibility hook for existing subscription code.
+  void resetPlanCache() {}
 
-  /// Check AI usage quota based on user's plan
-  Future<String?> _checkAiQuota() async {
-    try {
-      final plan = await _getPlan();
-      final remaining = await _subscriptionService.getRemainingAiCalls(plan);
-      if (remaining <= 0) {
-        final planName = plan == 'free' ? 'Free' : plan == 'plus' ? 'Plus' : 'Premium';
-        return '🔒 Bạn đã hết lượt AI hôm nay (gói $planName).\n\n'
-            'Nâng cấp gói để có thêm lượt:\n'
-            '• Plus: 30 lượt/ngày\n'
-            '• Premium: Không giới hạn\n\n'
-            'Vào Cài đặt → Nâng cấp VIP để nâng cấp.';
-      }
-      return null;
-    } catch (e) {
-      print('⚠️ AI quota check error: $e');
-      return null; // On error, allow usage
-    }
-  }
-
-  /// Record AI usage after successful call
-  Future<void> _recordAiUsage() async {
-    try {
-      final plan = await _getPlan();
-      await _subscriptionService.incrementAiUsage(plan);
-    } catch (e) {
-      print('⚠️ AI usage record error: $e');
-    }
-  }
-
-  /// Reset cached plan (call when user upgrades/downgrades)
-  void resetPlanCache() {
-    _cachedUserPlan = null;
-    _planCachedAt = null;
-  }
-
-  /// Run an AI call with rate limit + quota check, charging quota ONLY on a real
-  /// (non-cached, non-error) result.
+  /// Run an AI call. Quota is reserved atomically by the server proxy; the
+  /// client must not increment `aiUsage` itself.
   Future<String> _guardedCall(String name, Future<String> Function() body) async {
     final rateLimitMsg = _checkRateLimit();
     if (rateLimitMsg != null) return rateLimitMsg;
-    final quotaMsg = await _checkAiQuota();
-    if (quotaMsg != null) return quotaMsg;
 
     _lastFromCache = false;
     _lastFailed = false;
     try {
       final result = await body();
-      if (!_lastFromCache && !_lastFailed) {
-        _recordRequest();
-        await _recordAiUsage();
-      }
+      if (!_lastFromCache && !_lastFailed) _recordRequest();
       return result;
+    } on QuotaExceededException catch (e) {
+      final limit = e.limit < 0 ? 0 : e.limit;
+      await QuotaDialog.show(plan: e.plan, limit: limit, used: e.used);
+      return '🔒 Bạn đã hết lượt AI hôm nay.';
+    } on FeaturePlanRequiredException catch (e) {
+      final ctx = appNavigatorKey.currentContext;
+      if (ctx != null && ctx.mounted) {
+        final mapped = e.feature == 'chat' ? 'roleplay_chat' : e.feature == 'story' ? 'story_generator' : 'topic_${e.requiredPlan}';
+        await PaywallDialog.show(ctx, feature: mapped);
+      }
+      return '🔒 Tính năng này yêu cầu gói ${e.requiredPlan == 'premium' ? 'Premium' : 'Plus'} trở lên.';
     } catch (e) {
       return _handleError(name, e);
     }
-  }
-
-  GenerativeModel get model {
-    _model ??= GenerativeModel(
-      model: 'gemini-flash-latest',
-      apiKey: Env.geminiApiKey,
-    );
-    return _model!;
   }
 
   // ============================================
@@ -229,11 +214,30 @@ class AiService {
           .timeout(_proxyTimeout);
 
       final data = jsonDecode(utf8.decode(response.bodyBytes));
+      if (response.statusCode == 403 && data is Map && data['reason'] == 'feature_plan_required') {
+        throw FeaturePlanRequiredException(
+          feature: feature,
+          requiredPlan: data['requiredPlan']?.toString() ?? 'plus',
+        );
+      }
+      if (response.statusCode == 429 && data is Map && data['reason'] == 'quota_exceeded') {
+        final resetRaw = data['resetAt'];
+        throw QuotaExceededException(
+          plan: data['plan']?.toString() ?? 'free',
+          limit: (data['limit'] as num?)?.toInt() ?? 0,
+          used: (data['used'] as num?)?.toInt() ?? 0,
+          resetAt: resetRaw is String ? DateTime.tryParse(resetRaw) : null,
+        );
+      }
       if (response.statusCode == 200 &&
           data is Map &&
           data['ok'] == true &&
           (data['content'] ?? '').toString().trim().isNotEmpty) {
-        lastAiSource = data['source'] == 'cache' ? 'cache' : 'local';
+        lastAiSource = data['source'] == 'cache'
+            ? 'cache'
+            : data['source'] == 'ollama'
+                ? 'local'
+                : 'cloud';
         print('✅ Local AI OK (${data['source']}, ${data['latencyMs']}ms)');
         return data['content'].toString();
       }
@@ -241,6 +245,10 @@ class AiService {
           'http_${response.statusCode}';
       print('⚠️ Local AI unavailable: $_lastProxyReason');
       return null;
+    } on QuotaExceededException {
+      rethrow;
+    } on FeaturePlanRequiredException {
+      rethrow;
     } catch (e) {
       _lastProxyReason = e is TimeoutException ? 'timeout' : 'network_error';
       print('⚠️ Local AI error: $e');
@@ -270,48 +278,8 @@ class AiService {
   }
 
   // ============================================
-  // OPENAI API (Fallback)
+  // Cloud providers are called only by the server proxy.
   // ============================================
-  Future<String?> _callOpenAI(String prompt) async {
-    try {
-      final url = Uri.parse(Env.openAiBaseUrl);
-      final response = await http.post(
-        url,
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer ${Env.openAiApiKey}',
-        },
-        body: jsonEncode({
-          'model': Env.openAiModel,
-          'messages': [
-            {'role': 'user', 'content': prompt},
-          ],
-          'temperature': 0.7,
-          'max_tokens': 1500,
-        }),
-      ).timeout(const Duration(seconds: 30));
-
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        final content = data['choices']?[0]?['message']?['content'];
-        if (content != null && content.toString().isNotEmpty) {
-          print('✅ OpenAI response OK');
-          return content.toString();
-        }
-      }
-      print('⚠️ OpenAI returned status ${response.statusCode}: ${response.body}');
-      return null;
-    } catch (e) {
-      print('⚠️ OpenAI error: $e');
-      return null;
-    }
-  }
-
-  Future<String> _callGemini(String prompt) async {
-    final response = await model.generateContent([Content.text(prompt)]);
-    return response.text ?? 'Không thể tạo nội dung.';
-  }
-
   /// Gọi Gemini trước, nếu lỗi thì fallback sang OpenAI, có retry
   Future<String> _callAI(String prompt,
       {String feature = 'examples', String? requiredWord}) async {
@@ -323,44 +291,13 @@ class AiService {
       return _responseCache[cacheKey]!;
     }
 
-    // 1) Local AI (Ollama qua proxy)
-    final local = await _callOllama(prompt, feature: feature, requiredWord: requiredWord);
-    if (local != null) {
-      _responseCache[cacheKey] = local;
+    // The proxy owns the complete chain: Ollama -> Gemini -> OpenAI.
+    // Do not call cloud providers directly from the app.
+    final result = await _callOllama(prompt, feature: feature, requiredWord: requiredWord);
+    if (result != null) {
+      _responseCache[cacheKey] = result;
       if (lastAiSource == 'cache') _lastFromCache = true;
-      return local;
-    }
-    lastAiSource = 'cloud';
-
-    // 2) Gemini (retry) -> 3) OpenAI
-    // Retry với backoff
-    for (int attempt = 0; attempt < 2; attempt++) {
-      try {
-        print('🚀 Calling Gemini (attempt ${attempt + 1})...');
-        final result = await _callGemini(prompt);
-        _responseCache[cacheKey] = result; // cache lại
-        return result;
-      } catch (e) {
-        final errStr = e.toString();
-        final isQuota = errStr.contains('429') || errStr.contains('quota') || 
-            errStr.contains('RESOURCE_EXHAUSTED') || errStr.contains('rate');
-        
-        if (isQuota && attempt == 0) {
-          // Chờ 3 giây rồi thử lại Gemini
-          print('⚠️ Gemini quota hit, waiting 3s before retry...');
-          await Future.delayed(const Duration(seconds: 3));
-          continue;
-        }
-        
-        // Fallback sang OpenAI
-        print('⚠️ Gemini error: $e, falling back to OpenAI...');
-        final fallbackResult = await _callOpenAI(prompt);
-        if (fallbackResult != null) {
-          _responseCache[cacheKey] = fallbackResult;
-          return fallbackResult;
-        }
-        throw _AllSourcesFailed(_lastProxyReason);
-      }
+      return result;
     }
     throw _AllSourcesFailed(_lastProxyReason);
   }
@@ -384,13 +321,15 @@ Bạn là giáo viên tiếng Anh. ${info.toString()}$sample
 
 Viết 3 câu ví dụ tiếng Anh NGẮN, tự nhiên, dùng đúng nghĩa và từ loại trên. In đậm từ "$word" bằng **...**. Kèm bản dịch tiếng Việt.
 
-Format (làm đúng như mẫu):
-1. She **adopted** a stray dog last week.
-   → Tuần trước cô ấy đã nhận nuôi một chú chó hoang.
-2. ...
-   → ...
-3. ...
-   → ...
+Không dùng câu nào ngoài từ "$word". Mỗi câu phải chứa "$word" đúng nghĩa trên.
+
+Format:
+1. (câu tiếng Anh chứa **$word**)
+   → (bản dịch tiếng Việt)
+2. (câu tiếng Anh chứa **$word**)
+   → (bản dịch tiếng Việt)
+3. (câu tiếng Anh chứa **$word**)
+   → (bản dịch tiếng Việt)
 ''';
       return await _callAI(prompt, feature: 'examples', requiredWord: word);
     });
@@ -431,12 +370,12 @@ Format (làm đúng như mẫu):
       final prompt = '''
 Bạn là giáo viên tiếng Anh. Từ "$word"${ctx.isNotEmpty ? ' ($ctx)' : ''}.
 
-Giải thích bằng tiếng Việt, tối đa 120 từ: (1) giới từ/cấu trúc hay đi kèm, (2) lỗi thường gặp, (3) 1-2 ví dụ.
+Giải thích cách dùng CHÍNH từ "$word" bằng tiếng Việt, tối đa 120 từ. Chỉ nói về "$word", tuyệt đối không giải thích từ khác. Nếu "$word" không có giới từ đi kèm đặc biệt thì ghi "Không có giới từ đặc biệt".
 
-Format (làm đúng như mẫu):
-**Cấu trúc:** depend **on** + noun
-**Lỗi hay gặp:** nói "depend of" là sai.
-**Ví dụ:** It depends on the weather.
+Format:
+**Cấu trúc:** (giới từ/mẫu câu thường đi với "$word")
+**Lỗi hay gặp:** (1 lỗi người Việt hay mắc khi dùng "$word")
+**Ví dụ:** (1-2 câu tiếng Anh chứa "$word", kèm dịch tiếng Việt)
 ''';
       return await _callAI(prompt, feature: 'usage', requiredWord: word);
     });
@@ -551,64 +490,12 @@ IMPORTANT RULES:
         ...trimmed,
       ];
 
-      // 1) Local AI (Ollama multi-turn)
+      // 1) Local AI proxy owns Ollama -> Gemini -> OpenAI fallback.
       final local = await _callOllamaChat(messages);
       if (local != null) return local;
-      lastAiSource = 'cloud';
-
-      // 2) Gemini -> 3) OpenAI
-
-      // Try Gemini first (using flattened prompt)
-      print('🚀 Chat using Gemini...');
-      final flatPrompt = StringBuffer();
-      flatPrompt.writeln('System instruction: $systemPrompt\n');
-      for (final msg in trimmed) {
-        final role = msg['role'] == 'user' ? 'User' : 'Assistant';
-        flatPrompt.writeln('$role: ${msg['content']}');
-      }
-      flatPrompt.writeln('\nAssistant:');
-      
-      try {
-        return await _callGemini(flatPrompt.toString());
-      } catch (e) {
-        print('⚠️ Gemini error in chat: $e, falling back to OpenAI...');
-        final fallbackResult = await _callOpenAIChat(messages);
-        if (fallbackResult != null) return fallbackResult;
-        throw _AllSourcesFailed(_lastProxyReason);
-      }
+      throw _AllSourcesFailed(_lastProxyReason);
     });
   }
 
-  /// OpenAI multi-turn chat API
-  Future<String?> _callOpenAIChat(List<Map<String, String>> messages) async {
-    try {
-      final url = Uri.parse(Env.openAiBaseUrl);
-      final response = await http.post(
-        url,
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer ${Env.openAiApiKey}',
-        },
-        body: jsonEncode({
-          'model': Env.openAiModel,
-          'messages': messages,
-          'temperature': 0.8,
-          'max_tokens': 500,
-        }),
-      ).timeout(const Duration(seconds: 30));
-
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        final content = data['choices']?[0]?['message']?['content'];
-        if (content != null && content.toString().isNotEmpty) {
-          return content.toString();
-        }
-      }
-      print('⚠️ OpenAI chat returned status ${response.statusCode}: ${response.body}');
-      return null;
-    } catch (e) {
-      print('⚠️ OpenAI chat error: $e');
-      return null;
-    }
-  }
 }
+

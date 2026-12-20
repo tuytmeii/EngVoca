@@ -811,46 +811,43 @@ class _FlashcardScreenState extends State<FlashcardScreen>
     });
   }
 
-  // ═══════════════════════════════════════════
-  // CARD FRONT: Redesigned — Hero Image + Premium Layout
-  // ═══════════════════════════════════════════
+  Widget _buildWordImage(Word word, String? topicAsset) {
+    final url = word.imageUrl?.trim();
+    if (url != null && url.isNotEmpty && (url.startsWith('http://') || url.startsWith('https://'))) {
+      return Image.network(url, fit: BoxFit.cover, loadingBuilder: (context, child, progress) => progress == null ? child : _buildImageShimmer(), errorBuilder: (_, __, ___) => _buildFallbackImage(word, topicAsset));
+    }
+    if (url != null && url.startsWith('assets/')) {
+      return Image.asset(url, fit: BoxFit.cover, errorBuilder: (_, __, ___) => _buildFallbackImage(word, topicAsset));
+    }
+    return _buildFallbackImage(word, topicAsset);
+  }
+
   Widget _buildCardFront(Word word, bool isDark) {
     final posNormalized = PosNormalizer.normalize(word.pos);
     final wordKey = word.word.toLowerCase().trim();
     final isBookmarked = _difficultStates[word.id] ?? false;
 
-    // Prefetch ảnh Unsplash cho từ hiện tại + từ tiếp theo
+    // Request Unsplash lazily for the current word. While it loads, the card
+    // keeps a reliable topic/local fallback instead of showing a blank area.
     _prefetchUnsplashImage(word.word);
     if (_currentIndex + 1 < _words.length) {
       _prefetchUnsplashImage(_words[_currentIndex + 1].word);
     }
 
-    // Fallback: ảnh topic
+    // Prefer Unsplash, then the word's stored image, then the topic asset.
     final topicImgPath = TopicImages.getPath(widget.parentTopic?.name ?? '')
         ?? TopicImages.getPath(widget.topic.name);
-
-    // Xác định ảnh hiển thị: Unsplash > Word.imageUrl > Topic image
     final unsplashData = _unsplashCache[wordKey];
-    final isLoadingUnsplash = _unsplashLoading.contains(wordKey);
-
-    Widget imageWidget;
-    String? creditText;
-    if (unsplashData != null && unsplashData.imageUrl.isNotEmpty) {
-      imageWidget = Image.network(
-        unsplashData.imageUrl,
-        fit: BoxFit.cover,
-        loadingBuilder: (context, child, loadingProgress) {
-          if (loadingProgress == null) return child;
-          return _buildImageShimmer();
-        },
-        errorBuilder: (_, __, ___) => _buildFallbackImage(word, topicImgPath),
-      );
-      creditText = 'Photo by ${unsplashData.authorName} on Unsplash';
-    } else if (isLoadingUnsplash) {
-      imageWidget = _buildImageShimmer();
-    } else {
-      imageWidget = _buildFallbackImage(word, topicImgPath);
-    }
+    final imageWidget = unsplashData != null && unsplashData.imageUrl.isNotEmpty
+        ? Image.network(
+            unsplashData.imageUrl,
+            fit: BoxFit.cover,
+            errorBuilder: (_, __, ___) => _buildWordImage(word, topicImgPath),
+          )
+        : _unsplashLoading.contains(wordKey)
+            ? _buildImageShimmer()
+            : _buildWordImage(word, topicImgPath);
+    const String? creditText = null;
 
     return Container(
       width: double.infinity,
@@ -2083,6 +2080,20 @@ class AiBottomSheetState extends State<AiBottomSheet> with TickerProviderStateMi
                 ],
               ),
             ),
+            if (_result.isNotEmpty && !_isLoading)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                child: Text(
+                  _selectedAction == 2
+                      ? '⚠️ Phần "Cách dùng" do AI nhỏ tạo ra, chỉ mang tính tham khảo và có thể sai. Hãy đối chiếu với từ điển.'
+                      : '⚠️ Nội dung do AI tạo ra, có thể chưa chính xác.',
+                  style: TextStyle(
+                    fontSize: 11,
+                    height: 1.4,
+                    color: widget.isDark ? Colors.amber.shade200 : Colors.orange.shade800,
+                  ),
+                ),
+              ),
             const SizedBox(height: 12),
             // Content
             Expanded(

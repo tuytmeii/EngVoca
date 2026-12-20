@@ -52,7 +52,7 @@ const CACHE_MAX = 500;
 const cache = new Map(); // key -> { content, model, expires }
 
 // Chi cache cac tinh nang theo tu. Cham cau, truyen, chat KHONG cache.
-export const CACHEABLE_FEATURES = new Set(["examples", "synonyms", "usage"]);
+export const CACHEABLE_FEATURES = new Set(["examples", "synonyms", "usage", "dictionary_explain"]);
 
 export function cacheGet(key) {
   const hit = cache.get(key);

@@ -32,8 +32,6 @@ export default function SettingsPage() {
   const [draftLoading, setDraftLoading] = useState(false);
   const [showDraftDetail, setShowDraftDetail] = useState(false);
 
-  useEffect(() => { loadSettings(); }, []);
-
   async function loadSettings() {
     setLoading(true);
     try {
@@ -64,6 +62,16 @@ export default function SettingsPage() {
     }
     setLoading(false);
   }
+
+  useEffect(() => {
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) loadSettings();
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   async function handleBump() {
     if (!bumpConfirm) return;
@@ -131,6 +139,7 @@ export default function SettingsPage() {
           <div className="flex items-center gap-4 text-sm font-semibold">
             <div className="text-blue-600">Words Ver: <span className="text-lg font-mono">{contentVersion?.wordsVersion ?? 0}</span></div>
             <div className="text-purple-600">Topics Ver: <span className="text-lg font-mono">{contentVersion?.topicsVersion ?? 0}</span></div>
+            <div className="text-amber-600">Plans Ver: <span className="text-lg font-mono">{contentVersion?.plansVersion ?? 0}</span></div>
           </div>
         </div>
 
@@ -142,20 +151,20 @@ export default function SettingsPage() {
         )}
 
         <div className="mt-4 border border-gray-100 rounded-2xl overflow-hidden">
-          <div className="bg-gray-50/80 px-4 py-3 border-b border-gray-100 flex items-center justify-between">
-            <span className="text-sm font-bold text-gray-700 flex items-center gap-2">
+          <div className="bg-surface px-4 py-3 border-b border-border-color flex items-center justify-between">
+            <span className="text-sm font-bold text-foreground flex items-center gap-2">
               <RefreshCw className="w-4 h-4 text-gray-400" />
               Dữ liệu đang chờ xuất bản
             </span>
-            {pendingRelease && (pendingRelease.pendingTopicsCount > 0 || pendingRelease.pendingWordsCount > 0) ? (
+            {pendingRelease && ((pendingRelease.pendingTopicsCount || 0) > 0 || (pendingRelease.pendingWordsCount || 0) > 0 || (pendingRelease.pendingPlansCount || 0) > 0) ? (
               <span className="px-2.5 py-0.5 bg-amber-100 text-amber-700 text-xs font-bold rounded-full">Có thay đổi mới</span>
             ) : (
               <span className="px-2.5 py-0.5 bg-emerald-100 text-emerald-700 text-xs font-bold rounded-full">Đã đồng bộ</span>
             )}
           </div>
           
-          <div className="p-5 bg-white">
-            {(!pendingRelease || (pendingRelease.pendingTopicsCount === 0 && pendingRelease.pendingWordsCount === 0)) ? (
+          <div className="p-5 bg-surface-elevated">
+            {(!pendingRelease || ((pendingRelease.pendingTopicsCount || 0) === 0 && (pendingRelease.pendingWordsCount || 0) === 0 && (pendingRelease.pendingPlansCount || 0) === 0)) ? (
               <div className="flex flex-col items-center justify-center py-6 text-gray-400">
                 <CheckCircle2 className="w-10 h-10 mb-2 text-gray-200" />
                 <p className="text-sm font-medium">Hệ thống đang đồng bộ.</p>
@@ -163,26 +172,36 @@ export default function SettingsPage() {
               </div>
             ) : (
               <div className="space-y-4">
-                <div className="flex gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <button
                     onClick={handleLoadDraftDetail}
-                    className="flex-1 p-3 bg-purple-50 rounded-xl border border-purple-100 text-left hover:bg-purple-100/70 transition-colors cursor-pointer group"
+                    className="p-3 bg-purple-50 rounded-xl border border-purple-100 text-left hover:bg-purple-100/70 transition-colors cursor-pointer group"
                   >
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-bold text-purple-600 uppercase">Chủ đề thay đổi</span>
                       <Eye className="w-3.5 h-3.5 text-purple-300 group-hover:text-purple-500 transition-colors" />
                     </div>
-                    <p className="text-2xl font-bold text-purple-700 mt-1">{pendingRelease.pendingTopicsCount}</p>
+                    <p className="text-2xl font-bold text-purple-700 mt-1">{pendingRelease.pendingTopicsCount || 0}</p>
                   </button>
                   <button
                     onClick={handleLoadDraftDetail}
-                    className="flex-1 p-3 bg-blue-50 rounded-xl border border-blue-100 text-left hover:bg-blue-100/70 transition-colors cursor-pointer group"
+                    className="p-3 bg-blue-50 rounded-xl border border-blue-100 text-left hover:bg-blue-100/70 transition-colors cursor-pointer group"
                   >
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-bold text-blue-600 uppercase">Từ vựng thay đổi</span>
                       <Eye className="w-3.5 h-3.5 text-blue-300 group-hover:text-blue-500 transition-colors" />
                     </div>
-                    <p className="text-2xl font-bold text-blue-700 mt-1">{pendingRelease.pendingWordsCount}</p>
+                    <p className="text-2xl font-bold text-blue-700 mt-1">{pendingRelease.pendingWordsCount || 0}</p>
+                  </button>
+                  <button
+                    onClick={handleLoadDraftDetail}
+                    className="p-3 bg-amber-50 rounded-xl border border-amber-100 text-left hover:bg-amber-100/70 transition-colors cursor-pointer group"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-amber-600 uppercase">Gói VIP thay đổi</span>
+                      <Eye className="w-3.5 h-3.5 text-amber-300 group-hover:text-amber-500 transition-colors" />
+                    </div>
+                    <p className="text-2xl font-bold text-amber-700 mt-1">{pendingRelease.pendingPlansCount || 0}</p>
                   </button>
                 </div>
 
@@ -198,9 +217,9 @@ export default function SettingsPage() {
                   <div className="mt-4 border border-gray-100 rounded-xl bg-gray-50/30 overflow-hidden shadow-sm">
                     <button
                       onClick={() => setShowDraftDetail(false)}
-                      className="w-full px-5 py-3.5 flex items-center justify-between bg-white hover:bg-gray-50/80 border-b border-gray-100 transition-colors cursor-pointer"
+                      className="w-full px-5 py-3.5 flex items-center justify-between bg-surface-elevated hover:bg-surface border-b border-border-color transition-colors cursor-pointer"
                     >
-                      <span className="text-sm font-bold text-gray-700 flex items-center gap-2">
+                      <span className="text-sm font-bold text-foreground flex items-center gap-2">
                         <FolderTree className="w-4 h-4 text-gray-400" />
                         Chi tiết dữ liệu chờ xuất bản
                       </span>
@@ -208,17 +227,44 @@ export default function SettingsPage() {
                     </button>
                     
                     <div className="p-5 max-h-[400px] overflow-y-auto space-y-6">
+                      {draftDetail.draftPlans?.length > 0 && (
+                        <div>
+                          <div className="flex items-center gap-2 mb-3">
+                            <span className="w-1.5 h-4 bg-amber-500 rounded-full"></span>
+                            <h3 className="text-sm font-bold text-foreground">
+                              Gói thành viên đã cập nhật <span className="text-xs font-semibold text-amber-600 bg-amber-100 px-2 py-0.5 rounded-full ml-1">{draftDetail.draftPlans.length}</span>
+                            </h3>
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                            {draftDetail.draftPlans.map((p) => (
+                              <div key={p.id} className="px-3.5 py-2.5 bg-surface-elevated border border-amber-200 dark:border-amber-800 rounded-xl shadow-sm">
+                                <div className="flex items-center justify-between mb-1">
+                                  <span className="text-sm font-bold text-foreground">{p.name || p.id}</span>
+                                  <span className="text-[10px] font-bold text-amber-600 bg-amber-50 px-1.5 py-0.5 rounded uppercase">
+                                    {Number(p.aiCallsPerDay) === -1 ? "AI Không GH" : `${p.aiCallsPerDay} AI/ngày`}
+                                  </span>
+                                </div>
+                                <span className="text-[11px] text-gray-500 block">
+                                  {Number(p.price) === 0 ? "Miễn phí" : `${Number(p.price).toLocaleString("vi-VN")}đ / tháng`}
+                                  {p.priceYearly ? ` · ${Number(p.priceYearly).toLocaleString("vi-VN")}đ / 12T` : ""}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
                       {draftDetail.draftTopics.length > 0 && (
                         <div>
                           <div className="flex items-center gap-2 mb-3">
                             <span className="w-1.5 h-4 bg-purple-500 rounded-full"></span>
-                            <h3 className="text-sm font-bold text-gray-800">
+                            <h3 className="text-sm font-bold text-foreground">
                               Chủ đề mới cập nhật <span className="text-xs font-semibold text-purple-600 bg-purple-100 px-2 py-0.5 rounded-full ml-1">{draftDetail.draftTopics.length}</span>
                             </h3>
                           </div>
                           <div className="grid grid-cols-2 md:grid-cols-3 gap-2.5">
                             {draftDetail.draftTopics.map(t => (
-                              <div key={t.id} className="flex flex-col px-3.5 py-2.5 bg-white border border-purple-100 rounded-xl shadow-sm hover:border-purple-300 transition-colors">
+                              <div key={t.id} className="flex flex-col px-3.5 py-2.5 bg-surface-elevated border border-purple-200 dark:border-purple-800 rounded-xl shadow-sm hover:border-purple-300 transition-colors">
                                 <div className="flex items-center justify-between mb-1">
                                   <span className="text-sm font-bold text-foreground truncate" title={t.name}>{t.name}</span>
                                   {t.parent_id && <span className="text-[9px] font-bold tracking-wider text-purple-500 bg-purple-50 px-1.5 py-0.5 rounded uppercase">Sub</span>}
@@ -238,14 +284,14 @@ export default function SettingsPage() {
                         <div>
                           <div className="flex items-center gap-2 mb-3">
                             <span className="w-1.5 h-4 bg-blue-500 rounded-full"></span>
-                            <h3 className="text-sm font-bold text-gray-800">
+                            <h3 className="text-sm font-bold text-foreground">
                               Từ vựng mới cập nhật <span className="text-xs font-semibold text-blue-600 bg-blue-100 px-2 py-0.5 rounded-full ml-1">{draftDetail.draftWords.length}{draftDetail.draftWords.length >= 200 ? '+' : ''}</span>
                             </h3>
                           </div>
                           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
                             {draftDetail.draftWords.map(w => (
-                              <div key={w.id} className="px-3 py-2 bg-white border border-blue-100 rounded-lg shadow-sm hover:border-blue-300 transition-colors flex flex-col justify-center">
-                                <span className="text-sm font-bold text-gray-800 truncate" title={w.word}>{w.word}</span>
+                              <div key={w.id} className="px-3 py-2 bg-surface-elevated border border-blue-200 dark:border-blue-800 rounded-lg shadow-sm hover:border-blue-300 transition-colors flex flex-col justify-center">
+                                <span className="text-sm font-bold text-foreground truncate" title={w.word}>{w.word}</span>
                                 <span className="text-[11px] text-gray-500 truncate" title={w.meaning}>{w.meaning}</span>
                               </div>
                             ))}
@@ -258,7 +304,7 @@ export default function SettingsPage() {
 
                 {pendingRelease.changesSummary && pendingRelease.changesSummary.length > 0 && (
                   <div className="mt-6 pt-6 border-t border-gray-100">
-                    <p className="text-sm font-bold text-gray-800 mb-4 flex items-center gap-2">
+                    <p className="text-sm font-bold text-foreground mb-4 flex items-center gap-2">
                       <Clock className="w-4 h-4 text-gray-400" />
                       Lịch sử thao tác (Release Notes)
                     </p>
@@ -271,7 +317,7 @@ export default function SettingsPage() {
                         
                         return (
                           <div key={idx} className="relative">
-                            <div className="absolute -left-[21px] top-1.5 w-2.5 h-2.5 rounded-full bg-white border-2 border-teal-500 shadow-[0_0_0_2px_white]"></div>
+                            <div className="absolute -left-[21px] top-1.5 w-2.5 h-2.5 rounded-full bg-surface-elevated border-2 border-teal-500 shadow-[0_0_0_2px_var(--surface-elevated)]"></div>
                             <div className="flex items-start gap-3">
                               {time && <span className="text-[11px] font-mono font-semibold text-gray-400 mt-0.5 min-w-[60px]">{time}</span>}
                               <p className="text-sm font-medium text-gray-700">{content}</p>
@@ -317,39 +363,39 @@ export default function SettingsPage() {
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-          <div className="flex items-center gap-3 p-4 rounded-2xl bg-white border border-gray-100 shadow-sm hover:shadow-md transition-shadow">
+          <div className="flex items-center gap-3 p-4 rounded-2xl bg-surface-elevated border border-border-color shadow-sm hover:shadow-md transition-shadow">
             <div className="w-10 h-10 rounded-xl bg-blue-50/80 flex items-center justify-center border border-blue-100/50">
               <Users className="w-5 h-5 text-blue-500" />
             </div>
             <div>
-              <p className="text-xl font-bold text-gray-800 font-mono">{(stats?.totalUsers ?? 0).toLocaleString()}</p>
+              <p className="text-xl font-bold text-foreground font-mono">{(stats?.totalUsers ?? 0).toLocaleString()}</p>
               <p className="text-xs font-medium text-gray-400">Người dùng</p>
             </div>
           </div>
-          <div className="flex items-center gap-3 p-4 rounded-2xl bg-white border border-gray-100 shadow-sm hover:shadow-md transition-shadow">
+          <div className="flex items-center gap-3 p-4 rounded-2xl bg-surface-elevated border border-border-color shadow-sm hover:shadow-md transition-shadow">
             <div className="w-10 h-10 rounded-xl bg-emerald-50/80 flex items-center justify-center border border-emerald-100/50">
               <BookOpen className="w-5 h-5 text-emerald-500" />
             </div>
             <div>
-              <p className="text-xl font-bold text-gray-800 font-mono">{(stats?.totalWords ?? 0).toLocaleString()}</p>
+              <p className="text-xl font-bold text-foreground font-mono">{(stats?.totalWords ?? 0).toLocaleString()}</p>
               <p className="text-xs font-medium text-gray-400">Từ vựng</p>
             </div>
           </div>
-          <div className="flex items-center gap-3 p-4 rounded-2xl bg-white border border-gray-100 shadow-sm hover:shadow-md transition-shadow">
+          <div className="flex items-center gap-3 p-4 rounded-2xl bg-surface-elevated border border-border-color shadow-sm hover:shadow-md transition-shadow">
             <div className="w-10 h-10 rounded-xl bg-purple-50/80 flex items-center justify-center border border-purple-100/50">
               <FolderTree className="w-5 h-5 text-purple-500" />
             </div>
             <div>
-              <p className="text-xl font-bold text-gray-800 font-mono">{(stats?.totalTopics ?? 0).toLocaleString()}</p>
+              <p className="text-xl font-bold text-foreground font-mono">{(stats?.totalTopics ?? 0).toLocaleString()}</p>
               <p className="text-xs font-medium text-gray-400">Chủ đề</p>
             </div>
           </div>
-          <div className="flex items-center gap-3 p-4 rounded-2xl bg-white border border-gray-100 shadow-sm hover:shadow-md transition-shadow">
+          <div className="flex items-center gap-3 p-4 rounded-2xl bg-surface-elevated border border-border-color shadow-sm hover:shadow-md transition-shadow">
             <div className="w-10 h-10 rounded-xl bg-orange-50/80 flex items-center justify-center border border-orange-100/50">
               <Zap className="w-5 h-5 text-orange-500" />
             </div>
             <div>
-              <p className="text-xl font-bold text-gray-800 font-mono">{(stats?.activeToday ?? 0).toLocaleString()}</p>
+              <p className="text-xl font-bold text-foreground font-mono">{(stats?.activeToday ?? 0).toLocaleString()}</p>
               <p className="text-xs font-medium text-gray-400">Active hôm nay</p>
             </div>
           </div>
@@ -376,12 +422,12 @@ export default function SettingsPage() {
               const rc = ROLE_COLORS[admin.role] || ROLE_COLORS.user;
               const isMe = admin.id === user?.uid;
               return (
-                <div key={admin.id} className="flex items-center gap-4 p-3.5 rounded-2xl bg-white border border-gray-100 shadow-[0_2px_10px_-4px_rgba(0,0,0,0.05)] hover:border-gray-200 transition-colors">
+                <div key={admin.id} className="flex items-center gap-4 p-3.5 rounded-2xl bg-surface-elevated border border-border-color shadow-[0_2px_10px_-4px_rgba(0,0,0,0.05)] hover:border-gray-300 dark:hover:border-slate-600 transition-colors">
                   <div className="w-11 h-11 rounded-full bg-gradient-to-br from-red-400 to-pink-500 flex items-center justify-center text-white font-bold flex-shrink-0 shadow-inner">
                     {(admin.displayName || "A").substring(0, 2).toUpperCase()}
                   </div>
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm font-bold text-gray-800">
+                    <p className="text-sm font-bold text-foreground">
                       {admin.displayName}
                       {isMe && <span className="text-xs font-semibold text-gray-400 ml-2 bg-gray-100 px-2 py-0.5 rounded-full">(bạn)</span>}
                     </p>
@@ -448,6 +494,7 @@ export default function SettingsPage() {
               const d = log.details || {};
               const topicsCount = d.topicsCount || d.pendingTopicsCount || 0;
               const wordsCount = d.wordsCount || d.pendingWordsCount || 0;
+              const plansCount = d.plansCount || d.pendingPlansCount || 0;
               const summaryNotes = d.summary || d.changesSummary || [];
               return (
                 <div key={log.id} className="relative">
@@ -458,20 +505,20 @@ export default function SettingsPage() {
                     <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2 mb-1">
-                          <p className="text-sm font-bold text-gray-800">Xuất bản dữ liệu</p>
+                          <p className="text-sm font-bold text-foreground">Xuất bản dữ liệu</p>
                           <span className="text-[10px] font-mono font-bold text-teal-600 bg-teal-50 border border-teal-100 px-2 py-0.5 rounded-md">
-                            W v{d.wordsVersion || d.wordsVersionAssigned || "-"} • T v{d.topicsVersion || d.topicsVersionAssigned || "-"}
+                            W v{d.wordsVersion || d.wordsVersionAssigned || "-"} • T v{d.topicsVersion || d.topicsVersionAssigned || "-"} • P v{d.plansVersion || d.plansVersionAssigned || "-"}
                           </span>
                         </div>
                         <p className="text-xs font-medium text-gray-500">
                           bởi <span className="font-bold text-gray-700">{adminName}</span>
-                          {(topicsCount > 0 || wordsCount > 0) && (
-                            <span className="ml-1.5 text-gray-400">— {topicsCount > 0 && `${topicsCount} chủ đề`}{topicsCount > 0 && wordsCount > 0 && ", "}{wordsCount > 0 && `${wordsCount} từ vựng`}</span>
+                          {(topicsCount > 0 || wordsCount > 0 || plansCount > 0) && (
+                            <span className="ml-1.5 text-gray-400">— {[topicsCount > 0 ? `${topicsCount} chủ đề` : "", wordsCount > 0 ? `${wordsCount} từ vựng` : "", plansCount > 0 ? `${plansCount} gói VIP` : ""].filter(Boolean).join(", ")}</span>
                           )}
                         </p>
                         
                         {summaryNotes.length > 0 && (
-                          <div className="mt-3 bg-white border border-gray-100 rounded-xl p-3 space-y-1.5">
+                          <div className="mt-3 bg-surface border border-border-color rounded-xl p-3 space-y-1.5">
                             {summaryNotes.slice(-5).map((note, idx) => {
                               const match = note.match(/^\[(.*?)\]\s*(.*)$/);
                               const content = match ? match[2] : note;
@@ -483,7 +530,7 @@ export default function SettingsPage() {
                         )}
                       </div>
                       <div className="flex-shrink-0">
-                        <p className="text-[11px] font-bold text-gray-400 bg-white px-2 py-1 rounded border border-gray-100">
+                        <p className="text-[11px] font-bold text-gray-400 bg-surface px-2 py-1 rounded border border-border-color">
                           {new Date(log.timestamp).toLocaleString("vi-VN", {
                             day: "2-digit", month: "2-digit", year: "numeric",
                             hour: "2-digit", minute: "2-digit"

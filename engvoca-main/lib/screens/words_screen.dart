@@ -4,6 +4,8 @@ import '../models/word.dart';
 import '../db/database_helper.dart';
 import '../utils/constants.dart';
 import '../widgets/word_tile.dart';
+import '../services/subscription_service.dart';
+import '../widgets/paywall_dialog.dart';
 import 'word_detail_screen.dart';
 import 'flashcard_screen.dart';
 
@@ -38,6 +40,16 @@ class _WordsScreenState extends State<WordsScreen> {
   }
 
   Future<void> _loadWords() async {
+    if (!SubscriptionService().canAccessTopic(widget.topic.requiredPlan)) {
+      if (mounted) {
+        setState(() {
+          _words = [];
+          _filteredWords = [];
+          _isLoading = false;
+        });
+      }
+      return;
+    }
     setState(() => _isLoading = true);
     try {
       print('🔍 Loading words for topic: ${widget.topic.id} (${widget.topic.name})');
@@ -101,6 +113,35 @@ class _WordsScreenState extends State<WordsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final sub = SubscriptionService();
+    if (!sub.canAccessTopic(widget.topic.requiredPlan)) {
+      final planLabel = sub.topicPlanLabel(widget.topic.requiredPlan);
+      return Scaffold(
+        appBar: AppBar(
+          title: Text(widget.topic.name),
+          backgroundColor: AppConstants.primaryColor,
+          foregroundColor: Colors.white,
+        ),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.lock_rounded, size: 52, color: Color(0xFF6366F1)),
+                const SizedBox(height: 12),
+                Text('Chủ đề này yêu cầu gói $planLabel.', textAlign: TextAlign.center),
+                const SizedBox(height: 16),
+                ElevatedButton(
+                  onPressed: () => PaywallDialog.show(context, feature: 'topic_${widget.topic.requiredPlan}'),
+                  child: const Text('Xem gói nâng cấp'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.topic.name),

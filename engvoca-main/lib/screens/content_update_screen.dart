@@ -16,6 +16,7 @@ class _ContentUpdateScreenState extends State<ContentUpdateScreen> with SingleTi
   final SyncService _syncService = SyncService();
   String _statusText = 'Đang chuẩn bị dữ liệu...';
   bool _isSuccess = false;
+  bool _isFailed = false;
   late AnimationController _fadeController;
   late Animation<double> _fadeAnimation;
 
@@ -42,58 +43,20 @@ class _ContentUpdateScreenState extends State<ContentUpdateScreen> with SingleTi
   }
 
   Future<void> _startUpdate() async {
-    // Delay nhẹ để user kịp đọc title
-    await Future.delayed(const Duration(milliseconds: 800));
-    
-    if (mounted) {
-      setState(() {
-        _statusText = 'Đang tải từ vựng mới...';
-      });
-    }
-
+    if (mounted) setState(() { _isFailed = false; _statusText = 'Đang tải từ vựng mới...'; });
     try {
       final status = await _syncService.syncContentData(force: true);
-      
-      if (mounted) {
-        if (status == ContentSyncStatus.success || status == ContentSyncStatus.latest) {
-          setState(() {
-            _statusText = 'Đang cập nhật thư viện offline...';
-          });
-          
-          await Future.delayed(const Duration(milliseconds: 500));
-          
-          setState(() {
-            _statusText = 'Dữ liệu học tập đã sẵn sàng!';
-            _isSuccess = true;
-          });
-          
-          // Subtle success completion delay
-          await Future.delayed(const Duration(milliseconds: 1500));
-          
-          if (mounted) {
-            Navigator.of(context).pop(true);
-          }
-        } else {
-          setState(() {
-            _statusText = 'Có lỗi xảy ra khi cập nhật.';
-          });
-          await Future.delayed(const Duration(seconds: 2));
-          if (mounted) {
-            Navigator.of(context).pop(false);
-          }
-        }
+      if (!mounted) return;
+      if (status == ContentSyncStatus.success || status == ContentSyncStatus.latest) {
+        setState(() { _statusText = 'Dữ liệu học tập đã sẵn sàng!'; _isSuccess = true; });
+        await Future.delayed(const Duration(milliseconds: 1200));
+        if (mounted) Navigator.of(context).pop(true);
+      } else {
+        setState(() { _isFailed = true; _statusText = 'Cập nhật thất bại. Kiểm tra mạng rồi thử lại.'; });
       }
     } catch (e) {
       print('Update error: $e');
-      if (mounted) {
-        setState(() {
-          _statusText = 'Có lỗi xảy ra, vui lòng thử lại sau.';
-        });
-        await Future.delayed(const Duration(seconds: 2));
-        if (mounted) {
-          Navigator.of(context).pop(false);
-        }
-      }
+      if (mounted) setState(() { _isFailed = true; _statusText = 'Cập nhật thất bại. Dữ liệu cũ vẫn được giữ nguyên.'; });
     }
   }
 
@@ -165,7 +128,14 @@ class _ContentUpdateScreenState extends State<ContentUpdateScreen> with SingleTi
                   
                   // Progress UI
                   if (!_isSuccess) ...[
-                    SizedBox(
+                    if (_isFailed)
+                      ElevatedButton.icon(
+                        onPressed: _startUpdate,
+                        icon: const Icon(Icons.refresh),
+                        label: const Text('Thử lại'),
+                      )
+                    else
+                      SizedBox(
                       width: 200,
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(8),
@@ -175,7 +145,7 @@ class _ContentUpdateScreenState extends State<ContentUpdateScreen> with SingleTi
                           minHeight: 6,
                         ),
                       ),
-                    ),
+                      ),
                     const SizedBox(height: 24),
                   ],
                   

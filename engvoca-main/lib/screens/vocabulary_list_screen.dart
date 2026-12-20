@@ -21,6 +21,8 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../services/topic_image_service.dart';
 import '../services/auth_service.dart';
+import '../services/subscription_service.dart';
+import '../widgets/paywall_dialog.dart';
 import '../widgets/common/premium_highlight_card.dart';
 
 /// Tab "Từ vựng" — duyệt chủ đề lớn → chủ đề con → danh sách từ.
@@ -170,8 +172,24 @@ class _VocabularyListScreenState extends State<VocabularyListScreen> {
     setState(() => _isLoading = true);
     try {
       List<Word> allWords = [];
+      final sub = SubscriptionService();
       if (widget.filterParentId != null) {
-        allWords = await _dbHelper.getWordsByParentTopic(widget.filterParentId!);
+        final rawWords = await _dbHelper.getWordsByParentTopic(widget.filterParentId!);
+        final children = await _dbHelper.getChildTopics(widget.filterParentId!);
+        if (children.isNotEmpty) {
+          final allowedIds = children
+              .where((c) => sub.canAccessTopic(c.requiredPlan))
+              .map((c) => c.id)
+              .whereType<String>()
+              .toSet();
+          allWords = rawWords.where((w) => allowedIds.contains(w.topicId)).toList();
+        } else {
+          final parents = await _dbHelper.getParentTopics();
+          final parent = parents.where((p) => p.id == widget.filterParentId).firstOrNull;
+          if (parent == null || sub.canAccessTopic(parent.requiredPlan)) {
+            allWords = rawWords;
+          }
+        }
       } else {
         allWords = await _dbHelper.getAllWords();
       }
@@ -518,17 +536,76 @@ class _VocabularyListScreenState extends State<VocabularyListScreen> {
                         ),
                         const SizedBox(width: 8),
                         Expanded(
-                          child: Text(
-                            parent.name,
-                            style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
-                              color: isDark ? Colors.white : Colors.black87,
-                            ),
+                          child: Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  parent.name,
+                                  style: TextStyle(
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.bold,
+                                    color: isDark ? Colors.white : Colors.black87,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              if (!SubscriptionService().canAccessTopic(parent.requiredPlan)) ...[
+                                const SizedBox(width: 8),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: (parent.requiredPlan.toLowerCase() == 'premium'
+                                            ? Colors.amber
+                                            : const Color(0xFF6366F1))
+                                        .withOpacity(0.14),
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.lock_rounded,
+                                        size: 11,
+                                        color: parent.requiredPlan.toLowerCase() == 'premium'
+                                            ? Colors.amber.shade700
+                                            : const Color(0xFF6366F1),
+                                      ),
+                                      const SizedBox(width: 3),
+                                      Text(
+                                        parent.requiredPlan.toUpperCase(),
+                                        style: TextStyle(
+                                          fontSize: 9.5,
+                                          fontWeight: FontWeight.w800,
+                                          color: parent.requiredPlan.toLowerCase() == 'premium'
+                                              ? Colors.amber.shade700
+                                              : const Color(0xFF6366F1),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ],
                           ),
                         ),
                         GestureDetector(
                           onTap: () {
+                            final sub = SubscriptionService();
+                            final hasAccessibleChild =
+                                children.any((c) => sub.canAccessTopic(c.requiredPlan));
+                            if (!sub.canAccessTopic(parent.requiredPlan) &&
+                                !hasAccessibleChild) {
+                              final planLabel = sub.topicPlanLabel(parent.requiredPlan);
+                              PaywallDialog.show(
+                                context,
+                                feature: 'topic_${parent.requiredPlan}',
+                                customTitle: 'Chủ đề bị khóa',
+                                customMessage:
+                                    'Nâng cấp lên $planLabel để mở khóa "${parent.name}" và bắt đầu học.',
+                              );
+                              return;
+                            }
                             Navigator.push(
                               context,
                               MaterialPageRoute(
@@ -615,6 +692,9 @@ class _VocabularyListScreenState extends State<VocabularyListScreen> {
     final imageUrlToShow = topic.imageUrl ?? TopicImageService.buildTempUrl(topic.name);
     
     final badgeInfo = _getBadgeInfo(parentTopic.name);
+    final sub = SubscriptionService();
+    final isLocked = !sub.canAccessTopic(topic.requiredPlan);
+    final isPremiumLock = topic.requiredPlan.trim().toLowerCase() == 'premium';
 
     return StatefulBuilder(
       builder: (context, setState) {
@@ -628,6 +708,20 @@ class _VocabularyListScreenState extends State<VocabularyListScreen> {
             onTapUp: (_) => setState(() => isHovered = false),
             onTapCancel: () => setState(() => isHovered = false),
             onTap: () async {
+              if (isLocked) {
+                final planLabel = topic.requiredPlan == 'invalid'
+                    ? 'gói hợp lệ'
+                    : sub.topicPlanLabel(topic.requiredPlan);
+                await PaywallDialog.show(
+                  context,
+                  feature: 'topic_${topic.requiredPlan}',
+                  customTitle: 'Chủ đề bị khóa',
+                  customMessage: topic.requiredPlan == 'invalid'
+                      ? 'Chủ đề này đang có cấu hình quyền truy cập không hợp lệ. Vui lòng thử lại sau.'
+                      : 'Nâng cấp lên $planLabel để mở khóa "${topic.name}" và bắt đầu học.',
+                );
+                return;
+              }
               await Navigator.push(
                 context,
                 MaterialPageRoute(
@@ -702,6 +796,51 @@ class _VocabularyListScreenState extends State<VocabularyListScreen> {
                                 ),
                               ),
                             ),
+
+                          if (isLocked) ...[
+                            ClipRRect(
+                              borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+                              child: Container(
+                                color: Colors.black.withOpacity(0.28),
+                              ),
+                            ),
+                            Positioned(
+                              top: 8,
+                              right: 8,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    colors: isPremiumLock
+                                        ? const [Color(0xFFF59E0B), Color(0xFFEA580C)]
+                                        : const [Color(0xFF3B82F6), Color(0xFF6366F1)],
+                                  ),
+                                  borderRadius: BorderRadius.circular(8),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withOpacity(0.25),
+                                      blurRadius: 6,
+                                    ),
+                                  ],
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(Icons.lock_rounded, color: Colors.white, size: 11),
+                                    const SizedBox(width: 3),
+                                    Text(
+                                      isPremiumLock ? 'PREMIUM' : 'PLUS',
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 9.5,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ),

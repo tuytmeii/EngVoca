@@ -204,7 +204,7 @@ export default function PracticePage() {
     setPhase("playing");
   };
 
-  const checkAnswer = () => {
+  const checkAnswer = async () => {
     if (answered) return;
     const q = questions[currentQ];
     let isCorrect = false;
@@ -252,7 +252,11 @@ export default function PracticePage() {
       const wordTopicId = q.word.topic_id || q.word.a_topic_id;
       const directTopic = topicsList.find(t => t.id === wordTopicId);
       const parentTopicId = directTopic?.parent_id || wordTopicId;
-      reviewWord(user.uid, q.word.id, isCorrect ? 4 : 1, parentTopicId).catch(console.error);
+      try {
+        await reviewWord(user.uid, q.word.id, isCorrect ? 4 : 1, parentTopicId);
+      } catch (error) {
+        console.error("Failed to save review progress:", error);
+      }
     }
   };
 

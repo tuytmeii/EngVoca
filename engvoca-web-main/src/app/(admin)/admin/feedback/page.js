@@ -181,7 +181,7 @@ export default function FeedbackPage() {
                 onClick={() => setTypeFilter(key)}
                 className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                   typeFilter === key
-                    ? "bg-white text-foreground shadow-sm"
+                    ? "bg-surface-elevated text-foreground shadow-sm"
                     : "text-gray-400 hover:text-gray-600"
                 }`}
               >

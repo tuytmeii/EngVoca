@@ -1,15 +1,18 @@
 "use client";
 
 import { useState, useEffect, useCallback, Suspense, useRef } from "react";
-import { useSearchParams } from "next/navigation";
+import { useSearchParams, useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { Search, Volume2, Star, BookPlus, Loader2, TrendingUp, Flame } from "lucide-react";
 import { searchWords, WORD_LIST } from "@/data/mockWords";
 import { lookupWord } from "@/lib/dictionaryAPI";
 import { useAuth } from "@/lib/AuthContext";
 import { getSingleWordProgress, toggleDifficultWord } from "@/lib/firestoreService";
+import { callAi, AiQuotaError } from "@/lib/aiClient";
+import UpgradeTopicModal from "@/components/portal/UpgradeTopicModal";
 
 function DictionaryContent() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const initialQuery = searchParams.get("q") || "";
   const [query, setQuery] = useState(initialQuery);
@@ -20,8 +23,12 @@ function DictionaryContent() {
   const [saved, setSaved] = useState(new Set());
   const [wordProgress, setWordProgress] = useState(null);
   const [activeTab, setActiveTab] = useState("definitions");
+  const [aiExplanation, setAiExplanation] = useState("");
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiError, setAiError] = useState(null);
+  const [showUpgradeModal, setShowUpgradeModal] = useState(false);
   const audioRef = useRef(null);
-  const { user } = useAuth();
+  const { user, effectivePlan } = useAuth();
 
   const doSearch = useCallback(async (q) => {
     if (!q.trim()) { setResults([]); setSelectedWord(null); setApiResult(null); return; }
@@ -40,13 +47,14 @@ function DictionaryContent() {
         const exactMatchIndex = mockResults.findIndex(w => w.word.toLowerCase() === apiData.word.toLowerCase());
         
         if (exactMatchIndex === -1) {
-          const syntheticWord = {
+            const syntheticWord = {
             id: `api-${apiData.word}`,
             word: apiData.word,
             phonetic_uk: apiData.phonetic || "",
             pos: apiData.partOfSpeech || "noun",
             level: "A2",
-            meanings: apiData.definitions.slice(0, 3).map((d) => d.definition),
+            meanings: apiData.definitions.slice(0, 3).map((d) => d.definitionVi || d.definition),
+            meaningsEn: apiData.definitions.slice(0, 3).map((d) => d.definition),
             examples: apiData.definitions.filter((d) => d.example).slice(0, 2).map((d) => ({ en: d.example, vi: "" })),
             synonyms: apiData.synonyms || [],
             antonyms: apiData.antonyms || [],
@@ -76,6 +84,11 @@ function DictionaryContent() {
   useEffect(() => {
     if (initialQuery) doSearch(initialQuery);
   }, [initialQuery, doSearch]);
+
+  useEffect(() => {
+    setAiExplanation("");
+    setAiError(null);
+  }, [selectedWord?.word]);
 
   useEffect(() => {
     async function fetchProgress() {
@@ -135,6 +148,37 @@ function DictionaryContent() {
     if (apiResult?.audioUrl && audioRef.current) {
       audioRef.current.src = apiResult.audioUrl;
       audioRef.current.play();
+    }
+  };
+
+  const explainWithAi = async () => {
+    if (!selectedWord?.word || aiLoading) return;
+    if (effectivePlan === "free") {
+      setShowUpgradeModal(true);
+      return;
+    }
+    setAiLoading(true);
+    setAiError(null);
+    try {
+      const data = await callAi({
+        feature: "dictionary_explain",
+        messages: [{
+          role: "user",
+          content: `Giải thích chi tiết từ tiếng Anh "${selectedWord.word}" bằng tiếng Việt. Nghĩa hiện có: ${(selectedWord.meanings || []).join("; ")}. Bao gồm cách dùng, sắc thái, collocations và 2 ví dụ ngắn.`,
+        }],
+        requiredWord: selectedWord.word,
+        cacheKey: `dictionary-usage:${selectedWord.word.toLowerCase()}`,
+        maxTokens: 600,
+      });
+      setAiExplanation(data.content || "");
+    } catch (err) {
+      if (err?.reason === "feature_plan_required") {
+        setShowUpgradeModal(true);
+      } else {
+        setAiError(err);
+      }
+    } finally {
+      setAiLoading(false);
     }
   };
 
@@ -212,7 +256,7 @@ function DictionaryContent() {
                 <h2 className="text-3xl font-black mb-1 capitalize text-gray-900 dark:text-white">Serendipity</h2>
                 <p className="text-gray-500 dark:text-white/60 text-sm italic mb-4">/ˌser.ənˈdɪp.ə.ti/</p>
                 <p className="text-gray-600 dark:text-white/80 text-sm leading-relaxed mb-6">Sự may mắn khi tìm thấy điều tốt đẹp một cách tình cờ.</p>
-                <button className="w-full py-3 bg-white dark:bg-white text-primary-600 border-2 border-primary-600 dark:border-transparent rounded-xl font-bold text-sm hover:bg-primary-50 dark:hover:bg-gray-100 transition-colors">Khám phá ngay</button>
+                <button onClick={() => { setQuery("serendipity"); doSearch("serendipity"); }} className="w-full py-3 bg-white dark:bg-white text-primary-600 border-2 border-primary-600 dark:border-transparent rounded-xl font-bold text-sm hover:bg-primary-50 dark:hover:bg-gray-100 transition-colors">Khám phá ngay</button>
               </div>
             </motion.div>
           )}
@@ -334,9 +378,12 @@ function DictionaryContent() {
 
                   {/* CTAs */}
                   <div className="mt-8">
-                    <button onClick={() => alert("Bạn vui lòng sử dụng app để dùng tính năng này")} className="w-full py-4 bg-[var(--surface-elevated)] border border-[var(--border-color)] text-foreground rounded-2xl font-bold flex items-center justify-center gap-3 hover:bg-[var(--surface)] transition-all group">
-                      <span className="group-hover:rotate-12 transition-transform">✨</span> AI giải thích chi tiết
+                    <button onClick={explainWithAi} disabled={aiLoading} className="w-full py-4 bg-[var(--surface-elevated)] border border-[var(--border-color)] text-foreground rounded-2xl font-bold flex items-center justify-center gap-3 hover:bg-[var(--surface)] transition-all group disabled:opacity-60">
+                      {aiLoading ? <Loader2 className="w-5 h-5 animate-spin" /> : <span className="group-hover:rotate-12 transition-transform">✨</span>}
+                      {aiLoading ? "AI đang phân tích..." : "AI giải thích chi tiết"}
                     </button>
+                    {aiError && <p className="mt-3 text-sm text-red-500">AI chưa thể trả lời: {aiError instanceof AiQuotaError ? "Bạn đã hết lượt AI hôm nay." : (aiError.reason || aiError.message)}</p>}
+                    {aiExplanation && <div className="mt-4 whitespace-pre-wrap rounded-2xl bg-primary-50 dark:bg-primary-900/20 p-5 text-sm leading-7 text-foreground">{aiExplanation}</div>}
                   </div>
                 </div>
 
@@ -440,6 +487,17 @@ function DictionaryContent() {
           </AnimatePresence>
         </div>
       </div>
+      <UpgradeTopicModal
+        open={showUpgradeModal}
+        onClose={() => setShowUpgradeModal(false)}
+        onUpgrade={() => {
+          setShowUpgradeModal(false);
+          router.push("/subscription");
+        }}
+        title="Nâng cấp gói để dùng AI giải thích chi tiết"
+        itemName="AI giải thích chi tiết"
+        requiredPlan="plus"
+      />
     </div>
   );
 }

@@ -20,11 +20,18 @@ service cloud.firestore {
       // Leaderboard: cho phep user login doc TAT CA users
       allow read: if request.auth != null;
       
-      // User tu tao tai khoan
-      allow create: if request.auth != null && request.auth.uid == userId;
+      // User tu tao tai khoan, nhung khong duoc tu gan quyen/plan/quota.
+      allow create: if request.auth != null && request.auth.uid == userId
+        && !request.resource.data.keys().hasAny([
+          'plan', 'planStartedAt', 'planExpiresAt', 'totalSpent', 'premium',
+          'role', 'isBanned'
+        ]);
       
-      // Update: User tu update HOAC Admin update (chi dinh field)
-      allow update: if (request.auth != null && request.auth.uid == userId)
+      // Update: User tu update (KHONG duoc dong vao field nhay cam) HOAC Admin update (chi dinh field)
+      allow update: if (request.auth != null && request.auth.uid == userId
+          && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+               'plan', 'planStartedAt', 'planExpiresAt', 'totalSpent', 'premium', 'role', 'isBanned'
+             ]))
         || (isAdmin() && request.resource.data.diff(resource.data).changedKeys().hasOnly([
              'role',
              'currentStreak',
@@ -41,15 +48,33 @@ service cloud.firestore {
              'dailyGoal',
              'learningLevel',
              'forceSyncRequested',
+             'fcmTokens',
              'plan',
              'planStartedAt',
              'planExpiresAt',
              'totalSpent'
            ]));
       
-      // Subcollections: wordProgress, badges, studyTimeHistory, practiceHistory, savedWords, quizResults
+      // AI quota is reserved by the server using Admin SDK. Clients can only read.
+      match /aiUsage/{docId} {
+        allow read: if (request.auth != null && request.auth.uid == userId) || isAdmin();
+        allow write: if false;
+      }
+
+      // notifications: server ghi; user chi doc va danh dau da doc
+      match /notifications/{docId} {
+        allow read: if (request.auth != null && request.auth.uid == userId) || isAdmin();
+        allow update: if request.auth != null && request.auth.uid == userId
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
+      }
+
+      // Subcollections: wordProgress, badges, studyTimeHistory, practiceHistory, savedWords, quizResults.
+      // Sensitive/server-owned subcollections must be explicitly excluded here;
+      // overlapping matches are OR-ed by Firestore rules.
       match /{subcollection}/{docId} {
-        allow read, write: if (request.auth != null && request.auth.uid == userId) || isAdmin();
+        allow read, write: if subcollection != 'aiUsage'
+          && subcollection != 'notifications'
+          && ((request.auth != null && request.auth.uid == userId) || isAdmin());
       }
     }
 
@@ -57,9 +82,9 @@ service cloud.firestore {
     // CORE CONTENT (Topics & Words)
     // ==========================================
     match /topics/{topicId} {
-      // Admin can read all topics (including drafts)
-      // Regular users can only read published topics
-      allow read: if isAdmin() || resource.data.status == "published" || resource.data.status == null;
+      // Vocabulary catalog is readable by signed-in learners. Admin can also
+      // inspect drafts; portal clients filter presentation state as needed.
+      allow read: if request.auth != null;
       // Chi Admin duoc them/sua/xoa
       allow create, update, delete: if isAdmin();
     }
@@ -158,8 +183,8 @@ service cloud.firestore {
     match /payments/{paymentId} {
       // Admin can read all payments; user can read their own
       allow read: if isAdmin() || (request.auth != null && request.auth.uid == resource.data.userId);
-      // Authenticated users can create payment records (initiated from app)
-      allow create: if request.auth != null && request.auth.uid == request.resource.data.userId;
+      // Client KHONG duoc tao payment. Chi backend (Admin SDK) tao va cap nhat.
+      allow create: if false;
       // Only admin can update/delete (e.g., mark refund, resolve disputes)
       allow update, delete: if isAdmin();
     }

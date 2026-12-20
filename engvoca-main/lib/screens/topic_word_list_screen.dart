@@ -8,6 +8,8 @@ import '../utils/topic_images.dart';
 import '../utils/pos_normalizer.dart';
 import '../theme/theme_extensions.dart';
 import '../widgets/common/skeleton_loader.dart';
+import '../services/subscription_service.dart';
+import '../widgets/paywall_dialog.dart';
 import 'flashcard_screen.dart';
 import 'word_detail_screen.dart';
 
@@ -65,6 +67,15 @@ class _TopicWordListScreenState extends State<TopicWordListScreen> {
   }
 
   Future<void> _loadWords() async {
+    if (!SubscriptionService().canAccessTopic(widget.topic.requiredPlan)) {
+      if (mounted) {
+        setState(() {
+          _words = [];
+          _isLoading = false;
+        });
+      }
+      return;
+    }
     setState(() => _isLoading = true);
     try {
       final words = await _dbHelper.getWordsByTopic(widget.topic.id!);
@@ -168,6 +179,54 @@ class _TopicWordListScreenState extends State<TopicWordListScreen> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final sub = SubscriptionService();
+    if (!sub.canAccessTopic(widget.topic.requiredPlan)) {
+      final planLabel = sub.topicPlanLabel(widget.topic.requiredPlan);
+      return Scaffold(
+        backgroundColor: isDark ? context.backgroundColor : const Color(0xFFF8F9FA),
+        appBar: AppBar(title: Text(widget.topic.name)),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 72,
+                  height: 72,
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(colors: [Color(0xFF3B82F6), Color(0xFF8B5CF6)]),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: const Icon(Icons.lock_rounded, color: Colors.white, size: 36),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  'Chủ đề gói $planLabel',
+                  style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Nâng cấp lên $planLabel để mở khóa "${widget.topic.name}" và bắt đầu học.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Colors.grey.shade600),
+                ),
+                const SizedBox(height: 20),
+                ElevatedButton(
+                  onPressed: () => PaywallDialog.show(
+                    context,
+                    feature: 'topic_${widget.topic.requiredPlan}',
+                    customTitle: 'Chủ đề bị khóa',
+                    customMessage: 'Nâng cấp lên $planLabel để mở khóa "${widget.topic.name}".',
+                  ),
+                  child: const Text('Xem gói nâng cấp'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     final progress = _words.isEmpty ? 0.0 : _learnedCount / _words.length;
 
     return Scaffold(

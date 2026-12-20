@@ -739,6 +739,8 @@ class DatabaseHelper {
   Future<List<Word>> getNewWordsByTopics(List<String> topicIds) async => [];
   Future<List<Word>> getAllLearnedWords() async => [];
   Future<int> getLearnedWordsCountByTopic(String topicId) async => 0;
+  Future<void> syncLearnedFlagsFromProgress() async {}
+  Future<bool> hasLocalWordProgress() async => false;
 
   Future<PracticeResult?> getPracticeResultById(String id) async => null;
 

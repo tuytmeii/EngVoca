@@ -6,14 +6,15 @@ import 'package:google_sign_in/google_sign_in.dart';
 import '../models/user.dart';
 import '../firebase/firebase_service.dart';
 import '../db/database_helper.dart';
-import 'sync_service.dart'; 
+import 'sync_service.dart';
+import 'notification_service.dart';
 
 class AuthService {
   final auth.FirebaseAuth _firebaseAuth = auth.FirebaseAuth.instance;
   final FirebaseService _firebaseService = FirebaseService();
   final DatabaseHelper _dbHelper = DatabaseHelper.instance;
   final GoogleSignIn _googleSignIn = GoogleSignIn();
-  final SyncService _syncService = SyncService(); 
+  final SyncService _syncService = SyncService();
 
   auth.User? get currentUser => _firebaseAuth.currentUser;
   Stream<auth.User?> get authStateChanges => _firebaseAuth.authStateChanges();
@@ -45,7 +46,8 @@ class AuthService {
         throw Exception("Không tìm thấy dữ liệu người dùng");
       }
 
-      print('📥 User from Firebase: totalWords=${user.totalWords}, learnedWords=${user.learnedWords}');
+      print(
+          '📥 User from Firebase: totalWords=${user.totalWords}, learnedWords=${user.learnedWords}');
 
       // ✅ 2. Lưu user info (bao gồm onboarding data)
       await _dbHelper.upsertUser(
@@ -59,19 +61,24 @@ class AuthService {
         longestStreak: user.longestStreak,
         lastStudyDate: user.lastStudyDate,
         // ✅ Thông minh: Nếu user Firebase có isOnboarded = false (do lỗi cũ) nhưng có data thì coi như đã onboarded
-        isOnboarded: user.isOnboarded || user.learnedWords > 0 || user.totalWords > 0 || user.currentStreak > 0,
+        isOnboarded: user.isOnboarded ||
+            user.learnedWords > 0 ||
+            user.totalWords > 0 ||
+            user.currentStreak > 0,
         learningLevel: user.learningLevel,
-        selectedTopics: user.selectedTopics.isNotEmpty 
-            ? user.selectedTopics.join(',') 
+        selectedTopics: user.selectedTopics.isNotEmpty
+            ? user.selectedTopics.join(',')
             : null,
         dailyGoal: user.dailyGoal,
       );
 
       // ✅ 3. Sync SQLite progress
       print('🔄 Syncing learned words from Firebase...');
-      await _syncService.downloadProgress(firebaseUser.uid);
+      final hasLocalProgress = await _dbHelper.hasLocalWordProgress();
+      await _syncService.downloadProgress(firebaseUser.uid, deltaOnly: hasLocalProgress);
 
       print('📊 Updating local topic counts...');
+      await _dbHelper.syncLearnedFlagsFromProgress();
       await _dbHelper.updateTopicCounts();
 
       // ✅ 4. Verify data
@@ -83,6 +90,14 @@ class AuthService {
       // ✅ 5. Update lastLoginAt trên Firebase (KHÔNG ghi đè learnedWords/totalWords)
       await _firebaseService.updateLastLogin(user.id);
 
+      // ✅ 6. Register FCM token for push notifications
+      try {
+        await NotificationService.instance
+            .registerTokenForUser(firebaseUser.uid);
+      } catch (e) {
+        print('⚠️ FCM token registration failed (non-fatal): $e');
+      }
+
       return user;
     } on auth.FirebaseAuthException catch (e) {
       throw _handleAuthException(e);
@@ -93,22 +108,23 @@ class AuthService {
   /// GOOGLE SIGN IN - ✅ FIXED VERSION
   /// ======================================
   Future<User> signInWithGoogle() async {
-
     try {
       final GoogleSignInAccount? googleUser = await _googleSignIn.signIn();
-      
+
       if (googleUser == null) {
         throw Exception('Đăng nhập Google bị hủy');
       }
 
-      final GoogleSignInAuthentication googleAuth = await googleUser.authentication;
+      final GoogleSignInAuthentication googleAuth =
+          await googleUser.authentication;
 
       final credential = auth.GoogleAuthProvider.credential(
         accessToken: googleAuth.accessToken,
         idToken: googleAuth.idToken,
       );
 
-      final userCredential = await _firebaseAuth.signInWithCredential(credential);
+      final userCredential =
+          await _firebaseAuth.signInWithCredential(credential);
       final firebaseUser = userCredential.user;
 
       if (firebaseUser == null) {
@@ -135,11 +151,13 @@ class AuthService {
         print('✅ Created new user from Google Sign-In');
       } else {
         // Người dùng cũ - sync data
-        print('📥 Existing user from Firebase: totalWords=${user.totalWords}, learnedWords=${user.learnedWords}');
-        
+        print(
+            '📥 Existing user from Firebase: totalWords=${user.totalWords}, learnedWords=${user.learnedWords}');
+
         // ✅ Cập nhật Avatar nếu user cũ đang dùng avatar mặc định nhưng Google cung cấp photoURL mới
-        if (firebaseUser.photoURL != null && 
-            (user.avatar.isEmpty || user.avatar.contains('default_avatar.png'))) {
+        if (firebaseUser.photoURL != null &&
+            (user.avatar.isEmpty ||
+                user.avatar.contains('default_avatar.png'))) {
           user = user.copyWith(avatar: firebaseUser.photoURL);
           await _firebaseService.updateUser(user);
           print('🖼️ Updated user avatar from Google Sign-In');
@@ -147,8 +165,10 @@ class AuthService {
 
         // ✅ Sync SQLite
         print('🔄 Syncing learned words from Firebase...');
-        await _syncService.downloadProgress(firebaseUser.uid);
+        final hasLocalProgress = await _dbHelper.hasLocalWordProgress();
+        await _syncService.downloadProgress(firebaseUser.uid, deltaOnly: hasLocalProgress);
         print('📊 Updating local topic counts...');
+        await _dbHelper.syncLearnedFlagsFromProgress();
         await _dbHelper.updateTopicCounts();
 
         // ✅ Verify data
@@ -159,6 +179,14 @@ class AuthService {
 
         // ✅ Update lastLoginAt (KHÔNG ghi đè learnedWords/totalWords)
         await _firebaseService.updateLastLogin(user.id);
+      }
+
+      // ✅ Register FCM token for push notifications
+      try {
+        await NotificationService.instance
+            .registerTokenForUser(firebaseUser.uid);
+      } catch (e) {
+        print('⚠️ FCM token registration failed (non-fatal): $e');
       }
 
       // ✅ Lưu user vào SQLite (bao gồm onboarding data)
@@ -173,10 +201,13 @@ class AuthService {
         longestStreak: user.longestStreak,
         lastStudyDate: user.lastStudyDate,
         // ✅ Thông minh: Nếu user Firebase có isOnboarded = false (do lỗi cũ) nhưng có data thì coi như đã onboarded
-        isOnboarded: user.isOnboarded || user.learnedWords > 0 || user.totalWords > 0 || user.currentStreak > 0,
+        isOnboarded: user.isOnboarded ||
+            user.learnedWords > 0 ||
+            user.totalWords > 0 ||
+            user.currentStreak > 0,
         learningLevel: user.learningLevel,
-        selectedTopics: user.selectedTopics.isNotEmpty 
-            ? user.selectedTopics.join(',') 
+        selectedTopics: user.selectedTopics.isNotEmpty
+            ? user.selectedTopics.join(',')
             : null,
         dailyGoal: user.dailyGoal,
       );
@@ -223,14 +254,14 @@ class AuthService {
       );
 
       await _firebaseService.createUser(user);
-      
+
       await _dbHelper.upsertUser(
         id: firebaseUser.uid,
         name: displayName,
         email: email,
         avatarUrl: "assets/images/default_avatar.png",
       );
-      
+
       return user;
     } on auth.FirebaseAuthException catch (e) {
       throw _handleAuthException(e);
@@ -242,14 +273,20 @@ class AuthService {
   /// ======================================
   Future<void> logout() async {
     final userId = _firebaseAuth.currentUser?.uid;
-    
+
+    // Remove this device's FCM token before signing out.
     if (userId != null) {
+      try {
+        await NotificationService.instance.unregisterTokenForUser(userId);
+      } catch (e) {
+        print('⚠️ FCM token unregister failed (non-fatal): $e');
+      }
       await _dbHelper.deleteLocalUser(userId);
     }
-    
+
     _dbHelper.setCurrentUser(null);
     print('🔐 Cleared database user');
-    
+
     await Future.wait([
       _firebaseAuth.signOut(),
       _googleSignIn.signOut(),
@@ -266,8 +303,7 @@ class AuthService {
     }
   }
 
-  bool get isEmailVerified =>
-      _firebaseAuth.currentUser?.emailVerified ?? false;
+  bool get isEmailVerified => _firebaseAuth.currentUser?.emailVerified ?? false;
 
   Future<void> reloadUser() async {
     await _firebaseAuth.currentUser?.reload();

@@ -7,13 +7,18 @@ class Env {
   // Dictionary API Key
   static const String dictionaryApiKey = 'YOUR_DICTIONARY_API_KEY_HERE';
   
-  // Local AI proxy (Next.js /api/ai -> Ollama)
-  // Override: flutter run --dart-define=AI_PROXY_URL=https://xxx.trycloudflare.com
+  // Backend base URL for payment/status APIs.
+  static const String apiBaseUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: 'http://10.0.2.2:3000',
+  );
+
+  // AI is local-first: local proxy -> Ollama -> Gemini fallback.
   static const String _aiProxyOverride = String.fromEnvironment('AI_PROXY_URL');
   static String get aiProxyUrl {
     if (_aiProxyOverride.isNotEmpty) return _aiProxyOverride;
     if (kIsWeb) return 'http://localhost:3000/api/ai';
-    return 'http://10.0.2.2:3000/api/ai'; // Android emulator
+    return 'http://10.0.2.2:3000/api/ai';
   }
 
   // Local LLM (Ollama) / OpenAI Settings

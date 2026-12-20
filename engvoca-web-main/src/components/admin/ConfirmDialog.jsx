@@ -25,6 +25,7 @@ export default function ConfirmDialog({
   confirmText = "Xác nhận",
   destructive = false,
   loading = false,
+  hideCancel = false,
 }) {
   return (
     <AnimatePresence>
@@ -68,15 +69,17 @@ export default function ConfirmDialog({
 
               {/* Actions */}
               <div className="flex items-center justify-end gap-3 mt-6">
+                {!hideCancel && (
+                  <button
+                    onClick={onClose}
+                    disabled={loading}
+                    className="px-5 py-2.5 text-sm font-semibold text-gray-600 bg-gray-100 rounded-xl hover:bg-gray-200 transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    Huỷ
+                  </button>
+                )}
                 <button
-                  onClick={onClose}
-                  disabled={loading}
-                  className="px-5 py-2.5 text-sm font-semibold text-gray-600 bg-gray-100 rounded-xl hover:bg-gray-200 transition-colors cursor-pointer disabled:opacity-50"
-                >
-                  Huỷ
-                </button>
-                <button
-                  onClick={onConfirm}
+                  onClick={onConfirm || onClose}
                   disabled={loading}
                   className={`px-5 py-2.5 text-sm font-semibold text-white rounded-xl transition-colors cursor-pointer disabled:opacity-50 ${
                     destructive

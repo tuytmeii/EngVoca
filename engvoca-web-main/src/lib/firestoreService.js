@@ -14,9 +14,39 @@ import {
   increment,
   Timestamp,
   serverTimestamp,
+  runTransaction,
 } from "firebase/firestore";
 import { db } from "./firebase";
 import { calculateSM2 } from "./sm2";
+
+// ==========================
+//  IN-MEMORY TTL CACHE (giảm Firestore reads lặp lại giữa các trang)
+// ==========================
+const _memCache = new Map(); // key -> { value, expiresAt }
+const _inFlight = new Map(); // key -> Promise
+
+async function cachedFetch(key, ttlMs, fetcher) {
+  const now = Date.now();
+  const hit = _memCache.get(key);
+  if (hit && hit.expiresAt > now) return hit.value;
+  if (_inFlight.has(key)) return _inFlight.get(key);
+
+  const promise = (async () => {
+    try {
+      const value = await fetcher();
+      _memCache.set(key, { value, expiresAt: Date.now() + ttlMs });
+      return value;
+    } finally {
+      _inFlight.delete(key);
+    }
+  })();
+  _inFlight.set(key, promise);
+  return promise;
+}
+
+export function invalidateWordProgressCache(uid) {
+  if (uid) _memCache.delete(`wordProgress:${uid}`);
+}
 
 // ==========================
 //  HELPERS: Firestore Timestamp → ISO string
@@ -97,9 +127,12 @@ export async function addXP(uid, amount) {
 // ==========================
 
 export async function getWordProgress(uid) {
-  const ref = collection(db, "users", uid, "wordProgress");
-  const snap = await getDocs(ref);
-  return snap.docs.map((d) => normalizeDoc({ id: d.id, ...d.data() }));
+  if (!uid) return [];
+  return cachedFetch(`wordProgress:${uid}`, 60_000, async () => {
+    const ref = collection(db, "users", uid, "wordProgress");
+    const snap = await getDocs(ref);
+    return snap.docs.map((d) => normalizeDoc({ id: d.id, ...d.data() }));
+  });
 }
 
 export async function getSingleWordProgress(uid, wordId) {
@@ -229,150 +262,64 @@ export async function getAllWordProgressWithDetails(uid) {
  */
 export async function reviewWord(uid, wordId, quality, parentTopicId = null) {
   const wordRef = doc(db, "users", uid, "wordProgress", wordId);
-  const snap = await getDoc(wordRef);
-  
-  let currentRep = 0;
-  let currentEase = 2.5;
-  let currentInt = 1;
-  let currentReviewCount = 0;
-  let currentLapses = 0;
-  let oldStatus = 0;
-
-  if (snap.exists()) {
-    const data = snap.data();
-    currentRep = data.repetition || 0;
-    currentEase = data.easinessFactor ?? data.easiness_factor ?? 2.5;
-    currentInt = data.intervalDays ?? data.interval_days ?? 1;
-    currentReviewCount = data.reviewCount ?? data.review_count ?? 0;
-    currentLapses = data.lapses || 0;
-    oldStatus = data.status || 0;
-  }
-
-  if (quality < 3) {
-    currentLapses += 1;
-  }
-
-  // Tính toán chỉ số SM-2 mới (returns camelCase)
-  const newStats = calculateSM2(quality, currentRep, currentEase, currentInt);
-
-  // Logic chuyển đổi Status CHUẨN như srs_service.dart của Mobile App
-  let newStatus = oldStatus;
-  if (newStatus === 0) {
-    newStatus = 1; // From New to Learning
-  } else if (newStatus === 1 && quality >= 4) {
-    newStatus = 2; // From Learning to Reviewing
-  }
-  
-  if (newStats.intervalDays > 21) {
-    newStatus = 3; // Mastered
-  } else if (newStats.intervalDays <= 21 && newStatus === 3) {
-    newStatus = 2; // Demoted back to Reviewing if forgotten
-  }
-
-  // Chuyển đổi ngày tháng từ SM2 (chuỗi ISO) sang Timestamp của Firestore
-  const nextReviewDateObj = newStats.nextReviewDate ? new Date(newStats.nextReviewDate) : new Date();
-  const lastReviewDateObj = newStats.lastReviewDate ? new Date(newStats.lastReviewDate) : new Date();
-
-  const writeData = {
-    ...newStats,
-    nextReviewDate: Timestamp.fromDate(nextReviewDateObj),
-    lastReviewDate: Timestamp.fromDate(lastReviewDateObj),
-    wordId: wordId,
-    quality: quality,
-    reviewCount: currentReviewCount + 1,
-    lapses: currentLapses,
-    status: newStatus,
-    updatedAt: serverTimestamp(),
-    syncedAt: serverTimestamp(),
-  };
-
-  // Thêm firstLearnedDate khi lần đầu học (match mobile)
-  let isNewWord = false;
-  if (!snap.exists()) {
-    writeData.firstLearnedDate = serverTimestamp();
-    isNewWord = true;
-  } else {
-    // Nếu chưa từng có firstLearnedDate và status chuyển sang > 0
-    if (!snap.data().firstLearnedDate && !snap.data().first_learned_date && newStatus > 0) {
-      writeData.firstLearnedDate = serverTimestamp();
-      isNewWord = true;
-    }
-  }
-
-  await setDoc(wordRef, writeData, { merge: true });
-
-  // ✅ ADVANCED QUERY: Safe topicProgress increment + sync metadata
   const userRef = doc(db, "users", uid);
-  
-  // Format today string (YYYY-MM-DD) in local time
   const todayDate = new Date();
-  const y = todayDate.getFullYear();
-  const m = String(todayDate.getMonth() + 1).padStart(2, '0');
-  const d = String(todayDate.getDate()).padStart(2, '0');
-  const todayStr = `${y}-${m}-${d}`;
-  
-  const userUpdate = {
-    lastSyncedAt: serverTimestamp(),
-    lastChangeSource: 'web',
-    lastStudyDate: todayStr,
-    [`dailyStats.${todayStr}.reviewed`]: increment(1),
-    [`dailyWordCounts.${todayStr}`]: increment(1),
-  };
-  
-  if (isNewWord) {
-    userUpdate[`dailyStats.${todayStr}.learned`] = increment(1);
-  }
+  const todayStr = String(todayDate.getFullYear()) + "-" + String(todayDate.getMonth() + 1).padStart(2, "0") + "-" + String(todayDate.getDate()).padStart(2, "0");
+  let committedStats;
 
-  // ✅ Safe increment: only when status crosses the threshold
-  if (parentTopicId) {
-    if (oldStatus < 2 && newStatus >= 2) {
-      // Word just became "learned" → increment topic progress
-      userUpdate[`topicProgress.${parentTopicId}`] = increment(1);
-    } else if (oldStatus >= 2 && newStatus < 2) {
-      // Word was forgotten → decrement topic progress
+  await runTransaction(db, async (transaction) => {
+    const wordSnap = await transaction.get(wordRef);
+    const userSnap = await transaction.get(userRef);
+    const data = wordSnap.exists() ? wordSnap.data() : {};
+    const currentRep = Number(data.repetition || 0);
+    const currentEase = Number(data.easinessFactor ?? data.easiness_factor ?? 2.5);
+    const currentInt = Number(data.intervalDays ?? data.interval_days ?? 1);
+    const currentReviewCount = Number(data.reviewCount ?? data.review_count ?? 0);
+    const currentLapses = Number(data.lapses || 0) + (quality < 3 ? 1 : 0);
+    const oldStatus = Number(data.status || 0);
+    const newStats = calculateSM2(quality, currentRep, currentEase, currentInt);
+
+    let newStatus = oldStatus === 0 ? 1 : oldStatus;
+    if (newStatus === 1 && quality >= 4) newStatus = 2;
+    if (newStats.intervalDays > 21) newStatus = 3;
+    else if (newStats.intervalDays <= 21 && newStatus === 3) newStatus = 2;
+
+    const wasLearned = oldStatus >= 2;
+    const isLearned = newStatus >= 2;
+    const nextReview = newStats.nextReviewDate ? new Date(newStats.nextReviewDate) : new Date();
+    const lastReview = newStats.lastReviewDate ? new Date(newStats.lastReviewDate) : new Date();
+    const writeData = {
+      ...newStats,
+      nextReviewDate: Timestamp.fromDate(nextReview),
+      lastReviewDate: Timestamp.fromDate(lastReview),
+      wordId, quality, reviewCount: currentReviewCount + 1,
+      lapses: currentLapses, status: newStatus,
+      updatedAt: serverTimestamp(), syncedAt: serverTimestamp(),
+    };
+    if (!wordSnap.exists() || (!data.firstLearnedDate && !data.first_learned_date && isLearned)) {
+      writeData.firstLearnedDate = serverTimestamp();
+    }
+
+    const userUpdate = {
+      lastSyncedAt: serverTimestamp(), lastChangeSource: "web", lastStudyDate: todayStr,
+      [`dailyStats.${todayStr}.reviewed`]: increment(1),
+      [`dailyWordCounts.${todayStr}`]: increment(1), totalReviews: increment(1),
+    };
+    if (quality < 3) userUpdate.totalLapses = increment(1);
+    if (!wasLearned && isLearned) {
+      userUpdate.learnedWords = increment(1);
+      userUpdate[`dailyStats.${todayStr}.learned`] = increment(1);
+      if (parentTopicId) userUpdate[`topicProgress.${parentTopicId}`] = increment(1);
+    } else if (wasLearned && !isLearned && parentTopicId) {
       userUpdate[`topicProgress.${parentTopicId}`] = increment(-1);
     }
-  }
 
-  // Update totalReviews always, totalLapses only when quality < 3
-  userUpdate.totalReviews = increment(1);
-  if (quality < 3) {
-    userUpdate.totalLapses = increment(1);
-  }
-
-  // Tăng learnedWords học được (nếu đây là lần đầu được học)
-  if (!snap.exists() && quality >= 3) {
-    userUpdate.learnedWords = increment(1);
-  } else if (snap.exists() && quality >= 3) {
-    // Nếu trước đó chưa "thuộc" (quality cũ < 3) mà giờ thuộc => cũng cộng
-    const oldQuality = snap.data().quality || 0;
-    if (oldQuality < 3) {
-      userUpdate.learnedWords = increment(1);
-    }
-  }
-
-  // Use updateDoc instead of setDoc to properly parse dot-notation fields
-  await updateDoc(userRef, userUpdate).catch(async (e) => {
-    // If document doesn't exist, set it first
-    if (e.code === 'not-found') {
-      const initData = {
-        dailyStats: {
-          [todayStr]: { reviewed: 0, learned: 0 }
-        },
-        dailyWordCounts: {},
-        topicProgress: {},
-        totalReviews: 0,
-        totalLapses: 0,
-        learnedWords: 0
-      };
-      await setDoc(userRef, initData);
-      await updateDoc(userRef, userUpdate);
-    } else {
-      throw e;
-    }
+    transaction.set(wordRef, writeData, { merge: true });
+    transaction.set(userRef, userUpdate, { merge: true });
+    committedStats = newStats;
   });
-
-  return newStats;
+  invalidateWordProgressCache(uid);
+  return committedStats;
 }
 
 // ==========================
@@ -414,6 +361,7 @@ export async function toggleDifficultWord(uid, wordId, wordMeta = null) {
       lastSyncedAt: serverTimestamp(),
       lastChangeSource: 'web',
     }, { merge: true });
+    invalidateWordProgressCache(uid);
     return true;
   } else {
     // Đảo trạng thái
@@ -431,6 +379,7 @@ export async function toggleDifficultWord(uid, wordId, wordMeta = null) {
       lastSyncedAt: serverTimestamp(),
       lastChangeSource: 'web',
     }, { merge: true });
+    invalidateWordProgressCache(uid);
     return newState;
   }
 }
@@ -605,12 +554,13 @@ export async function getStudySessions(uid, days = 180) {
  */
 export async function getTopics() {
   try {
-    const ref = collection(db, "topics");
-    const q = query(ref, orderBy("order_index", "asc"));
-    const snap = await getDocs(q);
-    return snap.docs
-      .map(d => ({ id: d.id, ...d.data() }))
-      .filter(t => !t.deleted && (t.status || "published") === "published");
+    return await cachedFetch("topics:all", 5 * 60_000, async () => {
+      const snap = await getDocs(collection(db, "topics"));
+      return snap.docs
+        .map(d => ({ id: d.id, ...d.data() }))
+        .filter(t => !t.deleted && (!t.status || t.status === "published"))
+        .sort((a, b) => Number(a.order_index ?? a.order ?? 0) - Number(b.order_index ?? b.order ?? 0));
+    });
   } catch (e) {
     console.error("Lỗi lấy topics:", e);
     return [];
@@ -623,16 +573,22 @@ export async function getTopics() {
 
 /**
  * Lấy danh sách từ vựng theo topic_id từ collection gốc `words`
- * Schema: { id, word, meaning, pronunciation, example, topic_id, is_learned, is_favorite, difficulty_level, image_url, audio_url }
+ * Dùng where() theo topic_id thay vì quét toàn bộ collection words (~6700 docs).
  */
 export async function getWordsByTopic(topicId) {
+  if (!topicId) return [];
+  const id = String(topicId);
   try {
-    const ref = collection(db, "words");
-    const q = query(ref, where("topic_id", "==", topicId));
-    const snap = await getDocs(q);
-    return snap.docs
-      .map(d => ({ id: d.id, ...d.data() }))
-      .filter(w => !w.deleted);
+    return await cachedFetch(`wordsByTopic:${id}`, 5 * 60_000, async () => {
+      const wordsCol = collection(db, "words");
+      let snap = await getDocs(query(wordsCol, where("topic_id", "==", id)));
+      if (snap.empty) {
+        snap = await getDocs(query(wordsCol, where("topicId", "==", id)));
+      }
+      return snap.docs
+        .map(d => ({ id: d.id, ...d.data() }))
+        .filter(w => !w.deleted);
+    });
   } catch (e) {
     console.error("Lỗi lấy words:", e);
     return [];

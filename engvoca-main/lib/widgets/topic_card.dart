@@ -5,6 +5,8 @@ import '../utils/constants.dart';
 import '../utils/topic_icons.dart';
 import '../theme/theme_extensions.dart';
 import '../services/topic_image_service.dart';
+import '../services/subscription_service.dart';
+import 'paywall_dialog.dart';
 
 class TopicCard extends StatelessWidget {
   final Topic topic;
@@ -47,7 +49,19 @@ class TopicCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppConstants.radiusMedium),
       ),
       child: InkWell(
-        onTap: onTap,
+        onTap: () {
+          final service = SubscriptionService();
+          if (!service.canAccessTopic(topic.requiredPlan)) {
+            final planLabel = topic.requiredPlan == 'invalid'
+                ? 'gói hợp lệ'
+                : service.topicPlanLabel(topic.requiredPlan);
+            PaywallDialog.show(context, feature: 'topic_${topic.requiredPlan}', customTitle: 'Chủ đề bị khóa', customMessage: topic.requiredPlan == 'invalid'
+                ? 'Chủ đề này đang có cấu hình quyền truy cập không hợp lệ. Vui lòng thử lại sau.'
+                : 'Nâng cấp lên $planLabel để mở khóa chủ đề này và bắt đầu học.');
+            return;
+          }
+          onTap();
+        },
         borderRadius: BorderRadius.circular(AppConstants.radiusMedium),
         child: Padding(
           padding: const EdgeInsets.all(AppConstants.paddingMedium),
@@ -95,12 +109,19 @@ class TopicCard extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          topic.name,
-                          style: AppConstants.titleStyle.copyWith(
-                            fontSize: 18,
-                            color: context.textPrimary,
-                          ),
+                        Row(
+                          children: [
+                            Flexible(child: Text(
+                              topic.name,
+                              style: AppConstants.titleStyle.copyWith(fontSize: 18, color: context.textPrimary),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            )),
+                            if (topic.requiredPlan != 'free') ...[
+                              const SizedBox(width: 6),
+                              _PlanLockBadge(plan: topic.requiredPlan),
+                            ],
+                          ],
                         ),
                         const SizedBox(height: 4),
                         Text(
@@ -170,6 +191,26 @@ class TopicCard extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _PlanLockBadge extends StatelessWidget {
+  final String plan;
+  const _PlanLockBadge({required this.plan});
+
+  @override
+  Widget build(BuildContext context) {
+    final premium = plan == 'premium';
+    final color = premium ? Colors.amber.shade700 : Colors.indigo.shade600;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+      decoration: BoxDecoration(color: color.withOpacity(0.12), borderRadius: BorderRadius.circular(8)),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(Icons.lock_rounded, size: 10, color: color),
+        const SizedBox(width: 3),
+        Text(plan.toUpperCase(), style: TextStyle(fontSize: 9, fontWeight: FontWeight.w800, color: color)),
+      ]),
     );
   }
 }

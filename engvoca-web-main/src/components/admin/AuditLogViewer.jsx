@@ -126,7 +126,7 @@ export default function AuditLogViewer({ maxItems = 10 }) {
             initial={{ opacity: 0, x: -10 }}
             animate={{ opacity: 1, x: 0 }}
             transition={{ delay: i * 0.05, ease: [0.4, 0, 0.2, 1] }}
-            className="relative flex items-start gap-4 py-3 px-4 rounded-xl hover:bg-white/40 dark:hover:bg-slate-800/40 transition-colors z-10"
+            className="relative flex items-start gap-4 py-3 px-4 rounded-xl hover:bg-surface/60 dark:hover:bg-slate-800/40 transition-colors z-10"
           >
             <div className={`w-8 h-8 rounded-full ${config.bg} flex items-center justify-center flex-shrink-0 mt-0.5 shadow-sm ring-4 ring-surface-elevated`}>
               <Icon className={`w-4 h-4 ${config.color}`} />

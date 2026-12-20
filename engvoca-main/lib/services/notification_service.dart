@@ -1,22 +1,101 @@
 import 'dart:math';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/timezone.dart' as tz;
 import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:permission_handler/permission_handler.dart';
+import 'app_navigator.dart';
+
+@pragma('vm:entry-point')
+Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
+  // Background delivery is persisted by FCM. Foreground presentation is handled by
+  // NotificationService after the app is initialized.
+}
 
 class NotificationService {
   static final NotificationService instance = NotificationService._init();
   final FlutterLocalNotificationsPlugin _notificationsPlugin =
       FlutterLocalNotificationsPlugin();
+  final FirebaseMessaging _messaging = FirebaseMessaging.instance;
+  bool _initialized = false;
 
   // Notification IDs
   static const int _studyReminderId = 100;
   static const int _reviewReminderId = 101;
 
+  void Function(String payload)? onNotificationTap;
+  void Function(String token)? onTokenChanged;
+  String? _currentToken;
+  String? _registeredToken;
+  String? _registeredUserId;
+
+  /// Returns the current FCM token, requesting a new one if needed.
+  Future<String?> getToken() async {
+    _currentToken ??= await _messaging.getToken();
+    return _currentToken;
+  }
+
+  /// Registers the FCM token under users/{uid}.fcmTokens.{token}.
+  /// Safe to call repeatedly; only writes when the token or user changed.
+  Future<void> registerTokenForUser(String userId) async {
+    final token = await getToken();
+    if (token == null || token.isEmpty || userId.isEmpty) return;
+    if (_registeredUserId == userId && _registeredToken == token) return;
+    try {
+      await FirebaseFirestore.instance.collection('users').doc(userId).set({
+        'fcmTokens': {token: true},
+      }, SetOptions(merge: true));
+      _registeredUserId = userId;
+      _registeredToken = token;
+      print('✅ Registered FCM token for user $userId');
+    } catch (e) {
+      print('🔥 Failed to register FCM token: $e');
+    }
+  }
+
+  /// Removes this device's token from users/{uid}.fcmTokens on logout.
+  Future<void> unregisterTokenForUser(String userId) async {
+    final token = _currentToken;
+    if (token == null || token.isEmpty || userId.isEmpty) return;
+    try {
+      await FirebaseFirestore.instance.collection('users').doc(userId).update({
+        'fcmTokens.$token': FieldValue.delete(),
+      });
+    } catch (e) {
+      print('🔥 Failed to unregister FCM token: $e');
+    } finally {
+      _registeredUserId = null;
+      _registeredToken = null;
+    }
+  }
+
   NotificationService._init();
 
   Future<void> initialize() async {
-    // Initialize timezone
+    if (_initialized) return;
+    _initialized = true;
+
+    FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
+    FirebaseMessaging.onMessage.listen(_handleForegroundMessage);
+    FirebaseMessaging.onMessageOpenedApp.listen(_handleMessageOpenedApp);
+
+    final initialMessage = await _messaging.getInitialMessage();
+    if (initialMessage != null) {
+      _handleMessageOpenedApp(initialMessage);
+    }
+
+    await _messaging.requestPermission(alert: true, badge: true, sound: true);
+    _messaging.onTokenRefresh.listen((token) {
+      print('🔔 FCM token refreshed (${token.length} chars)');
+      _currentToken = token;
+      _registeredToken = null;
+      _registeredUserId =
+          null; // Force re-register with the new token on next sync point.
+      onTokenChanged?.call(token);
+    });
+    _currentToken = await _messaging.getToken();
     tz.initializeTimeZones();
     tz.setLocalLocation(tz.getLocation('Asia/Ho_Chi_Minh'));
 
@@ -40,8 +119,10 @@ class NotificationService {
     await _notificationsPlugin.initialize(
       settings,
       onDidReceiveNotificationResponse: (NotificationResponse response) {
-        // Handle notification tap
-        print('Notification tapped: ${response.payload}');
+        final payload = response.payload;
+        if (payload != null && payload.isNotEmpty) {
+          onNotificationTap?.call(payload);
+        }
       },
     );
 
@@ -55,9 +136,89 @@ class NotificationService {
     }
   }
 
-  // ==========================================
-  // RANDOM MESSAGES
-  // ==========================================
+  Future<void> _handleForegroundMessage(RemoteMessage message) async {
+    final data = message.data;
+    final announcementId =
+        data['announcementId']?.toString() ?? message.messageId;
+    if (announcementId == null || announcementId.isEmpty) return;
+    if (!await _claimDelivery(announcementId)) return;
+    await showAnnouncement(
+      announcementId: announcementId,
+      title: message.notification?.title ??
+          data['title']?.toString() ??
+          'Thông báo EngVoca',
+      body: message.notification?.body ?? data['body']?.toString() ?? '',
+      deepLink: data['deepLink']?.toString(),
+    );
+  }
+
+  void _handleMessageOpenedApp(RemoteMessage message) {
+    final announcementId =
+        message.data['announcementId']?.toString() ?? message.messageId;
+    final deepLink = message.data['deepLink']?.toString();
+    if (announcementId == null || announcementId.isEmpty) return;
+    onNotificationTap
+        ?.call(deepLink == null ? announcementId : '$announcementId|$deepLink');
+  }
+
+  Future<bool> _claimDelivery(String announcementId) async {
+    final prefs = await SharedPreferences.getInstance();
+    final key = 'notification_delivery_$announcementId';
+    if (prefs.getBool(key) == true) return false;
+    await prefs.setBool(key, true);
+    return true;
+  }
+
+  /// Deliver an active announcement as an OS notification at most once per ID.
+  Future<void> deliverAnnouncementNotification({
+    required String announcementId,
+    required String title,
+    required String body,
+    String? deepLink,
+  }) async {
+    if (announcementId.isEmpty) return;
+    try {
+      if (!await _claimDelivery(announcementId)) return;
+      await showAnnouncement(
+        announcementId: announcementId,
+        title: title,
+        body: body,
+        deepLink: deepLink,
+      );
+    } catch (e) {
+      print('⚠️ Announcement OS notification failed (non-fatal): $e');
+    }
+  }
+
+  Future<void> showAnnouncement({
+    required String announcementId,
+    required String title,
+    required String body,
+    String? deepLink,
+  }) async {
+    final notificationId = announcementId.hashCode & 0x7fffffff;
+    await _notificationsPlugin.show(
+      notificationId,
+      title,
+      body,
+      const NotificationDetails(
+        android: AndroidNotificationDetails(
+          'announcements_v1',
+          'Thông báo EngVoca',
+          channelDescription: 'Thông báo từ nhà xuất bản EngVoca',
+          importance: Importance.high,
+          priority: Priority.high,
+          icon: '@mipmap/ic_launcher',
+        ),
+        iOS: DarwinNotificationDetails(
+          presentAlert: true,
+          presentBadge: true,
+          presentSound: true,
+        ),
+      ),
+      payload: deepLink == null ? announcementId : '$announcementId|$deepLink',
+    );
+  }
 
   String _getRandomStudyMessage() {
     final messages = [
@@ -108,7 +269,8 @@ class NotificationService {
         android: AndroidNotificationDetails(
           'study_reminder_v2',
           'Nhắc nhở học tập',
-          channelDescription: 'Nhắc nhở khi chưa đạt mục tiêu học tập hàng ngày',
+          channelDescription:
+              'Nhắc nhở khi chưa đạt mục tiêu học tập hàng ngày',
           importance: Importance.high,
           priority: Priority.high,
           icon: '@mipmap/ic_launcher',
@@ -139,7 +301,8 @@ class NotificationService {
   // ==========================================
 
   /// Lên lịch nhắc nhở ôn tập: gửi mỗi sáng 8:00 (hoặc giờ tuỳ chỉnh)
-  Future<void> scheduleReviewReminder({int hour = 8, int minute = 0, int dueWordCount = 0}) async {
+  Future<void> scheduleReviewReminder(
+      {int hour = 8, int minute = 0, int dueWordCount = 0}) async {
     final body = _getRandomReviewMessage(dueWordCount);
 
     await _notificationsPlugin.zonedSchedule(

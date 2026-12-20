@@ -54,6 +54,9 @@ export default function VocabularyPage() {
   const [words, setWords] = useState([]);
   const [topics, setTopics] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [lastWordDoc, setLastWordDoc] = useState(null);
+  const [hasMoreWords, setHasMoreWords] = useState(false);
   const [topicFilter, setTopicFilter] = useState("");
   const [difficultyFilter, setDifficultyFilter] = useState("");
   const [posFilter, setPosFilter] = useState("");
@@ -84,16 +87,56 @@ export default function VocabularyPage() {
         getAllWordsAdmin({ pageSize: 500, topicFilter: topicFilter || null, includeDeleted: showDeleted }),
         getTopicsAdmin(),
       ]);
-      setWords(wordsResult.words);
-      setTopics(topicsResult);
+      let allWords = wordsResult.words;
+      // Đọc tiếp qua cursor để không bỏ sót word khi vượt giới hạn 1 query.
+      while (wordsResult.hasMore && wordsResult.lastDoc && allWords.length < 5000) {
+        const next = await getAllWordsAdmin({
+          pageSize: 500,
+          cursor: wordsResult.lastDoc,
+          topicFilter: topicFilter || null,
+          includeDeleted: showDeleted,
+        });
+        allWords = allWords.concat(next.words);
+        wordsResult.hasMore = next.hasMore;
+        wordsResult.lastDoc = next.lastDoc;
+      }
+      setWords(allWords);
+      setLastWordDoc(wordsResult.lastDoc);
+      setHasMoreWords(wordsResult.hasMore);
+      setTopics(Array.isArray(topicsResult) ? topicsResult : []);
     } catch (err) {
       console.error("Failed to load vocabulary:", err);
     }
     setLoading(false);
   }, [topicFilter, showDeleted]);
 
+  async function loadMoreWords() {
+    if (!hasMoreWords || !lastWordDoc || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const next = await getAllWordsAdmin({
+        pageSize: 200,
+        cursor: lastWordDoc,
+        topicFilter: topicFilter || null,
+        includeDeleted: showDeleted,
+      });
+      setWords((prev) => [...prev, ...next.words]);
+      setLastWordDoc(next.lastDoc);
+      setHasMoreWords(next.hasMore);
+    } catch (err) {
+      console.error("Failed to load more vocabulary:", err);
+    }
+    setLoadingMore(false);
+  }
+
   useEffect(() => {
-    loadData();
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) loadData();
+    });
+    return () => {
+      active = false;
+    };
   }, [loadData]);
 
   // Build topic name lookup
@@ -195,7 +238,7 @@ export default function VocabularyPage() {
       label: "Loại",
       width: "0.7fr",
       render: (val) => (
-        <span className="text-xs text-gray-500">{POS_LABELS[val] || val || "—"}</span>
+        <span className="text-xs text-gray-500">{POS_LABELS[normalizePos(val)] || val || "—"}</span>
       ),
     },
     {
@@ -258,9 +301,26 @@ export default function VocabularyPage() {
     return acc;
   }, {});
 
+  // Chuẩn hóa POS legacy (adjective → adj, nouns → noun...) để filter khớp đúng.
+  const normalizePos = (pos) => {
+    const value = String(pos || "").trim().toLowerCase();
+    const aliases = {
+      adjective: "adj",
+      adjectives: "adj",
+      nouns: "noun",
+      verbs: "verb",
+      adverbs: "adv",
+      prepositions: "prep",
+      conjunctions: "conj",
+      pronouns: "pron",
+      phrases: "phrase",
+    };
+    return aliases[value] || value;
+  };
+
   const filteredWords = words.filter(w => {
     if (difficultyFilter && String(w.difficulty_level) !== difficultyFilter) return false;
-    if (posFilter && w.pos !== posFilter) return false;
+    if (posFilter && normalizePos(w.pos) !== posFilter) return false;
     return true;
   });
 
@@ -292,6 +352,7 @@ export default function VocabularyPage() {
           <h1 className="text-2xl font-bold text-foreground tracking-tight">Từ vựng</h1>
           <p className="text-sm text-gray-500 mt-1">
             Quản lý {words.length.toLocaleString()} từ trong hệ thống
+            Đang tải {words.length.toLocaleString()} từ{hasMoreWords ? " (còn thêm)" : " trong hệ thống"}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -340,8 +401,8 @@ export default function VocabularyPage() {
             className="px-3 py-2 bg-surface border border-border-color rounded-xl text-sm outline-none cursor-pointer max-w-[250px] truncate"
           >
             <option value="">Tất cả chủ đề</option>
-            {Object.values(groupedTopics).map((parent) => (
-              <optgroup key={parent.id || Math.random()} label={parent.name || "Khác"}>
+            {Object.values(groupedTopics).map((parent, idx) => (
+              <optgroup key={parent.id || parent.name || `group-${idx}`} label={parent.name || "Khác"}>
                 <option value={parent.id}>{parent.name} (Chung)</option>
                 {parent.children?.map((child) => (
                   <option key={child.id} value={child.id}>
@@ -351,7 +412,7 @@ export default function VocabularyPage() {
               </optgroup>
             ))}
           </select>
-          
+
           <select
             value={difficultyFilter}
             onChange={(e) => setDifficultyFilter(e.target.value)}
@@ -377,11 +438,10 @@ export default function VocabularyPage() {
 
         <button
           onClick={() => setShowDeleted(!showDeleted)}
-          className={`flex items-center gap-2 px-3 py-2 border rounded-xl text-sm font-medium transition-colors cursor-pointer ${
-            showDeleted
+          className={`flex items-center gap-2 px-3 py-2 border rounded-xl text-sm font-medium transition-colors cursor-pointer ${showDeleted
               ? "bg-red-50 border-red-200 text-red-600"
               : "bg-surface border-border-color text-gray-500 hover:bg-gray-50"
-          }`}
+            }`}
         >
           {showDeleted ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
           {showDeleted ? "Hiện đã xoá" : "Ẩn đã xoá"}
@@ -416,6 +476,18 @@ export default function VocabularyPage() {
         }
         onRowClick={(row) => setDetailWord(row)}
       />
+
+      {hasMoreWords && (
+        <div className="flex justify-center pt-1">
+          <button
+            onClick={loadMoreWords}
+            disabled={loadingMore}
+            className="px-4 py-2 bg-surface border border-border-color rounded-xl text-sm font-medium text-foreground hover:bg-gray-50 disabled:opacity-50 transition-colors cursor-pointer"
+          >
+            {loadingMore ? "Đang tải thêm..." : "Tải thêm 200 từ tiếp theo"}
+          </button>
+        </div>
+      )}
 
       {/* Word Detail Drawer */}
       <WordDetailDrawer

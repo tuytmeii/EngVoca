@@ -13,6 +13,9 @@ import {
   Headphones,
   CreditCard,
   PenTool,
+  Sparkles,
+  MessageCircle,
+  Crown,
   User,
   ChevronLeft,
   Sun,
@@ -30,6 +33,9 @@ const NAV_ITEMS = [
   { href: "/listen", label: "Nghe", icon: Headphones },
   { href: "/flashcards", label: "Flashcard", icon: CreditCard },
   { href: "/practice", label: "Luyện tập", icon: PenTool },
+  { href: "/ai", label: "AI học tập", icon: Sparkles },
+  { href: "/ai-chat", label: "Chat với AI", icon: MessageCircle },
+  { href: "/subscription", label: "Gói thành viên", icon: Crown },
 ];
 
 const BOTTOM_ITEMS = [

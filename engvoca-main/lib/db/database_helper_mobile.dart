@@ -247,6 +247,11 @@ class DatabaseHelper {
         await db.execute('ALTER TABLE topics ADD COLUMN image_url TEXT');
         print('✅ image_url column added to topics');
       }
+      if (!columns.contains('required_plan')) {
+        print('➕ Adding required_plan column to topics...');
+        await db.execute("ALTER TABLE topics ADD COLUMN required_plan TEXT DEFAULT 'free'");
+        print('✅ required_plan column added to topics');
+      }
     } catch (e) {
       print('❌ Error migrating topics table: $e');
       // Không rethrow – tiếp tục dù migrate lỗi
@@ -308,7 +313,20 @@ class DatabaseHelper {
         await db.execute('ALTER TABLE users ADD COLUMN longest_streak INTEGER DEFAULT 0');
       }
       
-      print('✅ Users table migration completed');
+      if (!columns.contains('plan')) {
+        await db.execute("ALTER TABLE users ADD COLUMN plan TEXT DEFAULT 'free'");
+      }
+      if (!columns.contains('plan_started_at')) {
+        await db.execute('ALTER TABLE users ADD COLUMN plan_started_at TEXT');
+      }
+      if (!columns.contains('plan_expires_at')) {
+        await db.execute('ALTER TABLE users ADD COLUMN plan_expires_at TEXT');
+      }
+      if (!columns.contains('total_spent')) {
+        await db.execute('ALTER TABLE users ADD COLUMN total_spent INTEGER DEFAULT 0');
+      }
+
+
     } catch (e) {
       print('❌ Error migrating users table: $e');
     }
@@ -546,6 +564,10 @@ class DatabaseHelper {
     int? todayStudyTime,
     String? lastStudyDate,
     Map<String, int>? xpBreakdown,
+    String? plan,
+    String? planStartedAt,
+    String? planExpiresAt,
+    int? totalSpent,
   }) async {
     final db = await database;
     
@@ -568,6 +590,10 @@ class DatabaseHelper {
       int? existingLongestStreak;
       int? existingUsedGracePeriod;
       String? existingXpBreakdown;
+      String? existingPlan;
+      String? existingPlanStartedAt;
+      String? existingPlanExpiresAt;
+      int? existingTotalSpent;
       
       if (existing.isNotEmpty) {
         existingCreatedDate = existing.first['created_date'] as int?;
@@ -585,6 +611,10 @@ class DatabaseHelper {
         existingLongestStreak = existing.first['longest_streak'] as int?;
         existingUsedGracePeriod = existing.first['used_grace_period'] as int?;
         existingXpBreakdown = existing.first['xp_breakdown'] as String?;
+        existingPlan = existing.first['plan'] as String?;
+        existingPlanStartedAt = existing.first['plan_started_at'] as String?;
+        existingPlanExpiresAt = existing.first['plan_expires_at'] as String?;
+        existingTotalSpent = existing.first['total_spent'] as int?;
       }
       
       await db.delete('users', where: 'id = ?', whereArgs: [id]);
@@ -618,6 +648,10 @@ class DatabaseHelper {
           'longest_streak': longestStreak ?? existingLongestStreak ?? 0,
           'used_grace_period': usedGracePeriod != null ? (usedGracePeriod == true ? 1 : 0) : (existingUsedGracePeriod ?? 0),
           'xp_breakdown': xpBreakdown != null ? jsonEncode(xpBreakdown) : existingXpBreakdown,
+          'plan': plan ?? existingPlan ?? 'free',
+          'plan_started_at': planStartedAt ?? existingPlanStartedAt,
+          'plan_expires_at': planExpiresAt ?? existingPlanExpiresAt,
+          'total_spent': totalSpent ?? existingTotalSpent ?? 0,
         },
       );
       
@@ -799,18 +833,31 @@ class DatabaseHelper {
     return await db.delete('topics', where: 'id = ?', whereArgs: [id]);
   }
 
-  /// Upsert Topic (Dynamic Content Sync)
-  Future<void> upsertTopic(Map<String, dynamic> data) async {
+  /// Atomically apply a content delta. The caller advances its version only
+  /// after this transaction returns successfully.
+  Future<void> upsertContentDelta({
+    required List<Map<String, dynamic>> topics,
+    required List<Map<String, dynamic>> words,
+  }) async {
     final db = await database;
+    await db.transaction((txn) async {
+      for (final data in topics) {
+        await _upsertTopicWithExecutor(txn, data);
+      }
+      for (final data in words) {
+        await _upsertWordWithExecutor(txn, data);
+      }
+    });
+  }
+
+  Future<void> _upsertTopicWithExecutor(DatabaseExecutor db, Map<String, dynamic> data) async {
     final topicId = data['id'] as String;
-    
     if (data['deleted'] == true || data['status'] == 'archived' || data['status'] == 'draft') {
-      await deleteTopic(topicId);
+      await db.delete('topics', where: 'parent_id = ?', whereArgs: [topicId]);
+      await db.delete('topics', where: 'id = ?', whereArgs: [topicId]);
       return;
     }
-
-    // Filter out Firestore metadata fields not in SQLite
-    final Map<String, dynamic> topicData = {
+    final topicData = <String, dynamic>{
       'id': topicId,
       'name': data['name'],
       'description': data['description'],
@@ -819,31 +866,19 @@ class DatabaseHelper {
       'is_unlocked': data['is_unlocked'] ?? 1,
       'order_index': data['order_index'] ?? 0,
       'total_words': data['total_words'] ?? 0,
+      'required_plan': data['requiredPlan'] ?? data['required_plan'] ?? 'free',
     };
-
-    final existing = await db.query('topics', where: 'id = ?', whereArgs: [topicId]);
-    if (existing.isEmpty) {
-      await db.insert('topics', topicData);
-    } else {
-      await db.update('topics', topicData, where: 'id = ?', whereArgs: [topicId]);
-    }
+    await db.insert('topics', topicData, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
-  // ============================================
-  // WORD CRUD
-  // ============================================
-
-  /// Upsert Word (Dynamic Content Sync)
-  Future<void> upsertWord(Map<String, dynamic> data) async {
-    final db = await database;
+  Future<void> _upsertWordWithExecutor(DatabaseExecutor db, Map<String, dynamic> data) async {
     final wordId = data['id'] as String;
-    
     if (data['deleted'] == true) {
       await db.delete('words', where: 'id = ?', whereArgs: [wordId]);
       return;
     }
-
-    final Map<String, dynamic> wordData = {
+    final existing = await db.query('words', where: 'id = ?', whereArgs: [wordId]);
+    final wordData = <String, dynamic>{
       'id': wordId,
       'word': data['word'],
       'meaning': data['meaning'],
@@ -853,24 +888,14 @@ class DatabaseHelper {
       'difficulty_level': data['difficulty_level'] ?? 1,
       'audio_url': data['audio_url'],
       'image_url': data['image_url'],
+      _topicIdColumnName: data['topic_id'] ?? data['a_topic_id'],
+      'is_learned': existing.isEmpty ? 1 : existing.first['is_learned'],
+      'is_favorite': existing.isEmpty ? 0 : existing.first['is_favorite'],
+      'learned_at': existing.isEmpty ? null : existing.first['learned_at'],
     };
-    
-    // Assign topic_id safely based on DB structure
-    wordData[_topicIdColumnName] = data['topic_id'] ?? data['a_topic_id'];
-
-    final existing = await db.query('words', where: 'id = ?', whereArgs: [wordId]);
-    if (existing.isEmpty) {
-      wordData['is_learned'] = 1; // 1 means NOT learned in SQLite
-      wordData['is_favorite'] = 0;
-      await db.insert('words', wordData);
-    } else {
-      // Giữ nguyên trạng thái học tập của User
-      wordData['is_learned'] = existing.first['is_learned'];
-      wordData['is_favorite'] = existing.first['is_favorite'];
-      wordData['learned_at'] = existing.first['learned_at'];
-      await db.update('words', wordData, where: 'id = ?', whereArgs: [wordId]);
-    }
+    await db.insert('words', wordData, conflictAlgorithm: ConflictAlgorithm.replace);
   }
+
 
   Future<List<Word>> getWordsByTopic(String topicId) async {
     final db = await database;
@@ -951,6 +976,27 @@ class DatabaseHelper {
       where: 'id = ?',
       whereArgs: [wordId],
     );
+  }
+
+  /// Đồng bộ lại cờ words.is_learned dựa trên bảng user_word_progress (status > 0).
+  Future<void> syncLearnedFlagsFromProgress() async {
+    final db = await database;
+    final now = DateTime.now().toIso8601String();
+    await db.transaction((txn) async {
+      await txn.rawUpdate(
+        '''UPDATE words SET is_learned = 0, learned_at = COALESCE(learned_at, ?)
+           WHERE id IN (SELECT word_id FROM user_word_progress WHERE status > 0)''',
+        [now],
+      );
+    });
+  }
+
+  Future<bool> hasLocalWordProgress() async {
+    final db = await database;
+    final count = Sqflite.firstIntValue(
+      await db.rawQuery('SELECT COUNT(*) FROM user_word_progress'),
+    );
+    return (count ?? 0) > 0;
   }
 
   Future<List<Word>> getLearnedWords() async {
@@ -1046,7 +1092,11 @@ class DatabaseHelper {
         final totalWords = Sqflite.firstIntValue(totalResult) ?? 0;
 
         final learnedResult = await db.rawQuery(
-          'SELECT COUNT(*) as count FROM words WHERE $_topicIdColumnName = ? AND is_learned = 0',
+          '''SELECT COUNT(*) as count FROM words w
+             WHERE w.$_topicIdColumnName = ?
+             AND (w.is_learned = 0 OR EXISTS (
+               SELECT 1 FROM user_word_progress p WHERE p.word_id = w.id AND p.status > 0
+             ))''',
           [topicId],
         );
         final learnedWords = Sqflite.firstIntValue(learnedResult) ?? 0;
@@ -1079,7 +1129,10 @@ class DatabaseHelper {
         final learnedResult = await db.rawQuery(
           '''SELECT COUNT(*) as count FROM words w
              JOIN topics t ON w.$_topicIdColumnName = t.id
-             WHERE (t.parent_id = ? OR t.id = ?) AND w.is_learned = 0''',
+             WHERE (t.parent_id = ? OR t.id = ?)
+             AND (w.is_learned = 0 OR EXISTS (
+               SELECT 1 FROM user_word_progress p WHERE p.word_id = w.id AND p.status > 0
+             ))''',
           [topicId, topicId],
         );
         final learnedWords = Sqflite.firstIntValue(learnedResult) ?? 0;
@@ -1369,6 +1422,17 @@ class DatabaseHelper {
       print('❌ Error getting all word progress: $e');
       return [];
     }
+  }
+
+  Future<void> clearLearningProgress() async {
+    final db = await database;
+    await db.transaction((txn) async {
+      await txn.delete('user_word_progress');
+      await txn.rawUpdate('UPDATE words SET is_learned = 1, learned_at = NULL');
+      await txn.update('users', {
+        'words_learned': 0,
+      });
+    });
   }
   
   // ============================================
@@ -1662,7 +1726,9 @@ class DatabaseHelper {
         '''SELECT w.* FROM words w
            LEFT JOIN topics t ON w.$_topicIdColumnName = t.id
            WHERE (t.id IN ($placeholders) OR t.parent_id IN ($placeholders)) 
-           AND w.is_learned = 0''',
+           AND (w.is_learned = 0 OR EXISTS (
+             SELECT 1 FROM user_word_progress p WHERE p.word_id = w.id AND p.status > 0
+           ))''',
         params,
       );
       return result.map((m) => Word.fromMap(m)).toList();
@@ -1710,7 +1776,10 @@ class DatabaseHelper {
       final result = Sqflite.firstIntValue(await db.rawQuery(
         '''SELECT COUNT(*) FROM words w
            LEFT JOIN topics t ON w.$_topicIdColumnName = t.id
-           WHERE (t.id = ? OR t.parent_id = ?) AND w.is_learned = 0''',
+           WHERE (t.id = ? OR t.parent_id = ?)
+           AND (w.is_learned = 0 OR EXISTS (
+             SELECT 1 FROM user_word_progress p WHERE p.word_id = w.id AND p.status > 0
+           ))''',
         [topicId, topicId],
       ));
       return result ?? 0;

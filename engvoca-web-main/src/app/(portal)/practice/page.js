@@ -18,6 +18,18 @@ import {
 import { speak, speakSlow, stopSpeaking } from "@/lib/tts";
 import { mapWordProgress, calculateMemoryAccuracy } from "@/mappers/wordProgressMapper";
 import TopicSelector from "@/components/portal/TopicSelector";
+import UpgradeTopicModal from "@/components/portal/UpgradeTopicModal";
+
+const PLAN_TIERS = { free: 0, plus: 1, premium: 2 };
+
+function topicRequiredPlan(topic) {
+  return String(topic?.requiredPlan || topic?.required_plan || "free").toLowerCase();
+}
+
+function canAccessTopic(topic, effectivePlan) {
+  const required = topicRequiredPlan(topic);
+  return PLAN_TIERS[required] !== undefined && (PLAN_TIERS[effectivePlan] ?? 0) >= PLAN_TIERS[required];
+}
 
 // ==========================
 //  Tạo câu hỏi theo 3 dạng
@@ -99,7 +111,7 @@ export default function PracticePage() {
   const searchParams = useSearchParams();
   const preselectedTopic = searchParams.get("topic");
   const modeParam = searchParams.get("mode") || null;
-  const { user } = useAuth();
+  const { user, effectivePlan } = useAuth();
 
   // States
   const [loading, setLoading] = useState(true);
@@ -131,6 +143,7 @@ export default function PracticePage() {
   // Stats for hero
   const [heroStats, setHeroStats] = useState({ streak: 0, learned: 0, toReview: 0, accuracy: 0, xpToday: 0 });
   const [progressMap, setProgressMap] = useState({});
+  const [lockedTopicModal, setLockedTopicModal] = useState(null);
 
   const fillRef = useRef(null);
   const timerRef = useRef(null);
@@ -146,8 +159,8 @@ export default function PracticePage() {
           getWordProgress(user.uid),
           getWordsToReviewToday(user.uid),
         ]);
-        const parents = allTopicsData.filter((t) => !t.parent_id);
-        const children = allTopicsData.filter((t) => t.parent_id);
+        const parents = allTopicsData.filter((t) => !t.parent_id && !t.parentId);
+        const children = allTopicsData.filter((t) => t.parent_id || t.parentId);
 
         setParentTopics(parents);
         setAllChildTopics(children);
@@ -167,14 +180,19 @@ export default function PracticePage() {
         });
 
         if (parents.length > 0) {
-          const firstParent = parents[0];
+          const requestedTopic = preselectedTopic
+            ? allTopicsData.find((topic) => String(topic.id) === String(preselectedTopic))
+            : null;
+          const requestedParentId = requestedTopic
+            ? (requestedTopic.parent_id || requestedTopic.parentId || requestedTopic.id)
+            : null;
+          const firstParent = parents.find((parent) => String(parent.id) === String(requestedParentId)) || parents[0];
           setSelectedParentId(firstParent.id);
-          const firstChildren = children.filter((c) => c.parent_id === firstParent.id);
-          if (preselectedTopic) {
-            setSelectedTopicId(preselectedTopic);
-          } else if (firstChildren.length > 0) {
-            setSelectedTopicId(firstChildren[0].id);
-          }
+          const firstChildren = children.filter((c) => String(c.parent_id || c.parentId) === String(firstParent.id));
+          const accessibleChild = requestedTopic && canAccessTopic(requestedTopic, effectivePlan)
+            ? requestedTopic
+            : firstChildren.find((child) => canAccessTopic(child, effectivePlan));
+          setSelectedTopicId(accessibleChild?.id || "");
         }
       } catch (e) {
         console.error("Lỗi load topics:", e);
@@ -183,15 +201,23 @@ export default function PracticePage() {
       }
     }
     loadTopics();
-  }, [user, preselectedTopic]);
+  }, [user, preselectedTopic, effectivePlan]);
 
   // Filtered child topics for selected parent
-  const allTopics = allChildTopics.filter((t) => t.parent_id === selectedParentId);
+  const allTopics = allChildTopics.filter((t) => String(t.parent_id ?? t.parentId ?? "") === String(selectedParentId));
 
   // Load words when topic changes - CHỈ lấy từ đã học
   useEffect(() => {
     async function loadWords() {
-      if (!selectedTopicId || !user?.uid) return;
+      if (!selectedTopicId || !user?.uid) {
+        setAllWords([]);
+        return;
+      }
+      const selectedTopic = allChildTopics.find((topic) => String(topic.id) === String(selectedTopicId));
+      if (!selectedTopic || !canAccessTopic(selectedTopic, effectivePlan)) {
+        setAllWords([]);
+        return;
+      }
       try {
         const [words, progress] = await Promise.all([
           getWordsByTopic(selectedTopicId),
@@ -214,14 +240,13 @@ export default function PracticePage() {
         // Chỉ giữ lại từ đã học trong chủ đề này
         const learnedWords = words.filter((w) => learnedIds.has(w.id));
         setAllWords(learnedWords);
-        const topic = allTopics.find((t) => t.id === selectedTopicId);
-        setTopicName(topic?.name || "Luyện tập");
+        setTopicName(selectedTopic?.name || "Luyện tập");
       } catch (e) {
         console.error("Lỗi load words:", e);
       }
     }
     loadWords();
-  }, [selectedTopicId, allTopics, user]);
+  }, [selectedTopicId, allChildTopics, effectivePlan, user]);
 
   // Auto-play audio cho listening mode
   useEffect(() => {
@@ -276,6 +301,11 @@ export default function PracticePage() {
 
   // ========= ACTIONS =========
   const startPractice = () => {
+    const selectedTopic = allChildTopics.find((topic) => String(topic.id) === String(selectedTopicId));
+    if (!selectedTopic || !canAccessTopic(selectedTopic, effectivePlan)) {
+      if (selectedTopic) setLockedTopicModal(selectedTopic);
+      return;
+    }
     let pool = allWords;
     if (onlyDifficult) {
       pool = allWords.filter(w => difficultWordIds.has(w.id));
@@ -313,7 +343,7 @@ export default function PracticePage() {
 
   const checkAnswerRef = useRef(null);
 
-  const checkAnswer = () => {
+  const checkAnswer = async () => {
     if (answered) return;
     const q = questions[currentQ];
     let isCorrect = false;
@@ -361,7 +391,11 @@ export default function PracticePage() {
       const wordTopicId = q.word.topic_id || q.word.a_topic_id;
       const directTopic = allChildTopics.find(t => t.id === wordTopicId);
       const parentTopicId = directTopic?.parent_id || selectedParentId || wordTopicId;
-      reviewWord(user.uid, q.word.id, isCorrect ? 4 : 1, parentTopicId).catch(console.error);
+      try {
+        await reviewWord(user.uid, q.word.id, isCorrect ? 4 : 1, parentTopicId);
+      } catch (error) {
+        console.error("Failed to save practice review:", error);
+      }
     }
   };
   checkAnswerRef.current = checkAnswer;
@@ -472,12 +506,18 @@ export default function PracticePage() {
             selectedParentId={selectedParentId}
             onSelectParent={(id) => {
               setSelectedParentId(id);
-              const ch = allChildTopics.filter(c => c.parent_id === id);
-              if (ch.length > 0) setSelectedTopicId(ch[0].id);
+              const ch = allChildTopics.filter(c => String(c.parent_id ?? c.parentId ?? "") === String(id));
+              const accessibleChild = ch.find((child) => canAccessTopic(child, effectivePlan));
+              setSelectedTopicId(accessibleChild?.id || "");
             }}
             childTopics={allTopics}
             selectedTopicId={selectedTopicId}
-            onSelectTopic={setSelectedTopicId}
+            onSelectTopic={(id) => {
+              const topic = allChildTopics.find((item) => String(item.id) === String(id));
+              if (topic && canAccessTopic(topic, effectivePlan)) setSelectedTopicId(id);
+            }}
+            effectivePlan={effectivePlan}
+            onLockedTopic={(topic) => setLockedTopicModal(topic)}
             progressMap={progressMap}
             className="mb-8"
           />
@@ -535,6 +575,18 @@ export default function PracticePage() {
             {allWords.length >= 4 ? `${allWords.length} từ đã sẵn sàng` : "Cần ít nhất 4 từ đã học để luyện tập. Hãy học Flashcard trước!"}
           </p>
         </motion.div>
+
+        <UpgradeTopicModal
+          open={!!lockedTopicModal}
+          onClose={() => setLockedTopicModal(null)}
+          onUpgrade={() => {
+            const name = lockedTopicModal?.name || "";
+            setLockedTopicModal(null);
+            router.push(`/subscription?topic=${encodeURIComponent(name)}`);
+          }}
+          itemName={lockedTopicModal?.name}
+          requiredPlan={lockedTopicModal ? topicRequiredPlan(lockedTopicModal) : "plus"}
+        />
       </div>
     );
   }
@@ -647,6 +699,18 @@ export default function PracticePage() {
             </button>
           </div>
         </motion.div>
+
+        <UpgradeTopicModal
+          open={!!lockedTopicModal}
+          onClose={() => setLockedTopicModal(null)}
+          onUpgrade={() => {
+            const name = lockedTopicModal?.name || "";
+            setLockedTopicModal(null);
+            router.push(`/subscription?topic=${encodeURIComponent(name)}`);
+          }}
+          itemName={lockedTopicModal?.name}
+          requiredPlan={lockedTopicModal ? topicRequiredPlan(lockedTopicModal) : "plus"}
+        />
       </div>
     );
   }

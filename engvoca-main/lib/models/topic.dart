@@ -12,6 +12,7 @@ class Topic {
   final String? imageUrl;
   final String? status; // published, draft, archived
   final bool? deleted;
+  final String requiredPlan; // free | plus | premium
 
   Topic({
     this.id,
@@ -27,6 +28,7 @@ class Topic {
     this.imageUrl,
     this.status,
     this.deleted,
+    this.requiredPlan = 'free',
   });
 
   // ── Helpers ──────────────────────────────────────
@@ -55,7 +57,7 @@ class Topic {
       'order_index': orderIndex,
       'parent_id': parentId,
       'image_url': imageUrl,
-    };
+      'required_plan': requiredPlan,    };
   }
 
   factory Topic.fromMap(Map<String, dynamic> map) {
@@ -89,9 +91,14 @@ class Topic {
       imageUrl: map['image_url'] as String? ?? map['imageUrl'] as String?,
       status: map['status'] as String?,
       deleted: map['deleted'] == true || map['deleted'] == 1,
+      requiredPlan: _normalizeRequiredPlan(map['required_plan'] ?? map['requiredPlan']),
     );
   }
 
+  static String _normalizeRequiredPlan(dynamic value) {
+    final plan = (value ?? 'free').toString().trim().toLowerCase();
+    return {'free', 'plus', 'premium'}.contains(plan) ? plan : 'invalid';
+  }
   Topic copyWith({
     String? id,
     String? name,
@@ -106,7 +113,8 @@ class Topic {
     String? imageUrl,
     String? status,
     bool? deleted,
-    bool clearParentId = false, // ← dùng để set parentId = null
+    String? requiredPlan,
+    bool clearParentId = false,
   }) {
     return Topic(
       id: id ?? this.id,
@@ -122,6 +130,7 @@ class Topic {
       imageUrl: imageUrl ?? this.imageUrl,
       status: status ?? this.status,
       deleted: deleted ?? this.deleted,
+      requiredPlan: _normalizeRequiredPlan(requiredPlan ?? this.requiredPlan),
     );
   }
 }

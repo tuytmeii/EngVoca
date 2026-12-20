@@ -50,7 +50,7 @@ function formatVND(amount) {
 function ChartTooltipContent({ active, payload, label }) {
   if (!active || !payload?.length) return null;
   return (
-    <div className="glass-panel px-4 py-3 shadow-xl border-white/20 backdrop-blur-xl bg-white/80">
+    <div className="glass-panel px-4 py-3 shadow-xl border-border-color backdrop-blur-xl bg-surface-elevated/90">
       <p className="text-xs font-semibold text-foreground">{label}</p>
       {payload.map((p, i) => (
         <p key={i} className="text-xs text-gray-500 mt-0.5">
@@ -325,7 +325,8 @@ export default function RevenuePage() {
           loading={false}
           pageSize={10}
           searchable
-          searchPlaceholder="Tìm theo tên, email..."
+          searchValue={(row) => `${row.userName || ""} ${row.userEmail || ""} ${row.userId || ""} ${row.id || ""}`}
+        searchPlaceholder="Tìm theo tên, email hoặc mã giao dịch..."
           emptyMessage="Chưa có giao dịch nào"
           emptyIcon="💳"
         />

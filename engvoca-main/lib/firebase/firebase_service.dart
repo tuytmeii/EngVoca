@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'dart:typed_data';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/user.dart';
 import '../models/word.dart';
@@ -14,7 +16,8 @@ class FirebaseService {
   /// Get global content version from system config
   Future<Map<String, dynamic>?> getSystemContentVersion() async {
     try {
-      final doc = await _firestore.collection('system').doc('contentVersion').get();
+      final doc =
+          await _firestore.collection('system').doc('contentVersion').get();
       if (!doc.exists) return null;
       return doc.data();
     } catch (e) {
@@ -24,36 +27,43 @@ class FirebaseService {
   }
 
   /// Get the precise count of changed words and topics using count() aggregation
-  Future<Map<String, int>> getDeltaCounts(int localWordsVersion, int localTopicsVersion) async {
+  Future<Map<String, int>> getDeltaCounts(
+      int localWordsVersion, int localTopicsVersion) async {
     try {
-      final wordsCountQuery = await _firestore.collection('words')
+      final wordsCountQuery = await _firestore
+          .collection('words')
           .where('contentVersion', isGreaterThan: localWordsVersion)
           .count()
           .get();
-          
-      final topicsCountQuery = await _firestore.collection('topics')
+
+      final topicsCountQuery = await _firestore
+          .collection('topics')
           .where('contentVersion', isGreaterThan: localTopicsVersion)
           .count()
           .get();
-          
+
       return {
         'words': wordsCountQuery.count ?? 0,
         'topics': topicsCountQuery.count ?? 0,
       };
     } catch (e) {
+      // A failed count must not look like a valid zero-count response.
+      // The caller must retain the old checkpoint and offer retry.
       print('🔥 getDeltaCounts error: $e');
-      return {'words': 0, 'topics': 0};
+      rethrow;
     }
   }
 
   /// Get words changed since a specific content version
   Future<List<Map<String, dynamic>>> getWordsDelta(int localVersion) async {
     try {
-      final snap = await _firestore.collection('words')
+      final snap = await _firestore
+          .collection('words')
           .where('contentVersion', isGreaterThan: localVersion)
           .get();
-      print('📥 Delta sync: found ${snap.docs.length} word changes since v$localVersion');
-      
+      print(
+          '📥 Delta sync: found ${snap.docs.length} word changes since v$localVersion');
+
       // Inject document ID into the map for SQLite use
       return snap.docs.map((d) {
         final data = d.data();
@@ -61,19 +71,23 @@ class FirebaseService {
         return data;
       }).toList();
     } catch (e) {
+      // An empty delta is valid; an exception is not. Preserve the checkpoint
+      // by propagating the error to SyncService.
       print('🔥 getWordsDelta error: $e');
-      return [];
+      rethrow;
     }
   }
 
   /// Get topics changed since a specific content version
   Future<List<Map<String, dynamic>>> getTopicsDelta(int localVersion) async {
     try {
-      final snap = await _firestore.collection('topics')
+      final snap = await _firestore
+          .collection('topics')
           .where('contentVersion', isGreaterThan: localVersion)
           .get();
-      print('📥 Delta sync: found ${snap.docs.length} topic changes since v$localVersion');
-      
+      print(
+          '📥 Delta sync: found ${snap.docs.length} topic changes since v$localVersion');
+
       // Inject document ID and return ALL topics so SQLite can delete drafts
       return snap.docs.map((d) {
         final data = d.data();
@@ -81,8 +95,10 @@ class FirebaseService {
         return data;
       }).toList();
     } catch (e) {
+      // An empty delta is valid; an exception is not. Preserve the checkpoint
+      // by propagating the error to SyncService.
       print('🔥 getTopicsDelta error: $e');
-      return [];
+      rethrow;
     }
   }
 
@@ -95,10 +111,12 @@ class FirebaseService {
   /// Tạo user mới
   Future<void> createUser(User user) async {
     try {
-      await _users.doc(user.id).set(
-        user.toFirebaseMap(),
-        SetOptions(merge: true)
-      );
+      final data = user.toFirebaseMap();
+      data.remove('plan');
+      data.remove('planStartedAt');
+      data.remove('planExpiresAt');
+      data.remove('totalSpent');
+      await _users.doc(user.id).set(data, SetOptions(merge: true));
     } catch (e) {
       print('🔥 createUser error: $e');
       rethrow;
@@ -120,13 +138,54 @@ class FirebaseService {
     }
   }
 
+  /// Cập nhật các trường hồ sơ được phép, không serialize toàn bộ User model.
+  Future<void> updateProfileFields(
+    String userId,
+    Map<String, dynamic> fields,
+  ) async {
+    const allowedFields = {'displayName', 'avatar'};
+    final safeFields = <String, dynamic>{};
+    for (final entry in fields.entries) {
+      if (allowedFields.contains(entry.key) && entry.value is String) {
+        final value = (entry.value as String).trim();
+        if (value.isNotEmpty) safeFields[entry.key] = value;
+      }
+    }
+    if (userId.isEmpty || safeFields.isEmpty) return;
+
+    try {
+      await _users.doc(userId).set({
+        ...safeFields,
+        'updatedAt': FieldValue.serverTimestamp(),
+        'lastChangeSource': 'mobile',
+      }, SetOptions(merge: true));
+    } catch (e) {
+      print('🔥 updateProfileFields error: $e');
+      rethrow;
+    }
+  }
+
+  /// Tạo data URI (base64) cho avatar để lưu trực tiếp trong Firestore.
+  /// Firebase Storage yêu cầu plan Blaze nên không dùng được; ảnh đã resize
+  /// 512px/75% nên dung lượng ~50-100KB, phù hợp giới hạn 1MB/document.
+  String buildAvatarDataUri(Uint8List bytes, {String extension = '.jpg'}) {
+    final normalizedExtension = extension.toLowerCase();
+    final mimeType = normalizedExtension == '.png' ? 'image/png' : 'image/jpeg';
+    return 'data:$mimeType;base64,${base64Encode(bytes)}';
+  }
+
   /// Cập nhật user
   Future<void> updateUser(User user) async {
     try {
+      final data = user.toFirebaseMap();
+      data.remove('plan');
+      data.remove('planStartedAt');
+      data.remove('planExpiresAt');
+      data.remove('totalSpent');
       await _users.doc(user.id).set(
-        user.toFirebaseMap(),
-        SetOptions(merge: true),
-      );
+            data,
+            SetOptions(merge: true),
+          );
     } catch (e) {
       print('🔥 updateUser error: $e');
       rethrow;
@@ -158,7 +217,8 @@ class FirebaseService {
   }
 
   /// ✅ Advanced Query: Push aggregated stats (topicProgress, totalReviews, totalLapses)
-  Future<void> updateAggregatedStats(String userId, {
+  Future<void> updateAggregatedStats(
+    String userId, {
     required Map<String, int> topicProgress,
     required int totalReviews,
     required int totalLapses,
@@ -171,14 +231,16 @@ class FirebaseService {
         'lastSyncedAt': FieldValue.serverTimestamp(),
         'lastChangeSource': 'mobile',
       }, SetOptions(merge: true));
-      print('✅ Updated aggregated stats: topics=${topicProgress.length}, reviews=$totalReviews, lapses=$totalLapses');
+      print(
+          '✅ Updated aggregated stats: topics=${topicProgress.length}, reviews=$totalReviews, lapses=$totalLapses');
     } catch (e) {
       print('🔥 updateAggregatedStats error: $e');
     }
   }
 
   /// ✅ Sync daily word counts for Web Dashboard/Profile Heatmap
-  Future<void> updateDailyWordCounts(String userId, Map<String, int> dailyCounts) async {
+  Future<void> updateDailyWordCounts(
+      String userId, Map<String, int> dailyCounts) async {
     try {
       await _users.doc(userId).set({
         'dailyWordCounts': dailyCounts,
@@ -204,7 +266,8 @@ class FirebaseService {
   }
 
   /// ✅ Atomic XP increment — không ghi đè XP từ Web
-  Future<void> addXpAtomic(String userId, int amount, {int? level, Map<String, int>? xpBreakdown}) async {
+  Future<void> addXpAtomic(String userId, int amount,
+      {int? level, Map<String, int>? xpBreakdown}) async {
     try {
       if (userId.isEmpty) return;
       final data = <String, dynamic>{
@@ -231,7 +294,8 @@ class FirebaseService {
   }
 
   /// ✅ Targeted streak update — chỉ ghi streak fields, KHÔNG ghi đè totalXp/learnedWords
-  Future<void> updateStreakData(String userId, {
+  Future<void> updateStreakData(
+    String userId, {
     required int currentStreak,
     required int longestStreak,
     required bool usedGracePeriod,
@@ -251,7 +315,6 @@ class FirebaseService {
       print('🔥 updateStreakData error: $e');
     }
   }
-
 
   /// Cập nhật tiến độ học
   /// Cập nhật tiến độ học
@@ -283,7 +346,6 @@ class FirebaseService {
     }
   }
 
-
   /// ==========================
   ///  WORD PROGRESS (SM-2)
   /// ==========================
@@ -293,7 +355,8 @@ class FirebaseService {
   }
 
   /// Sync danh sách tiến độ học từ (SM-2)
-  Future<void> syncWordProgress(String userId, List<UserWordProgress> progresses) async {
+  Future<void> syncWordProgress(
+      String userId, List<UserWordProgress> progresses) async {
     try {
       final batch = _firestore.batch();
       final ref = _wordProgress(userId);
@@ -324,12 +387,14 @@ class FirebaseService {
   }
 
   /// ✅ Delta Sync: Chỉ lấy những từ có updatedAt > timestamp (tiết kiệm Reads)
-  Future<List<Map<String, dynamic>>> getWordProgressSince(String userId, DateTime since) async {
+  Future<List<Map<String, dynamic>>> getWordProgressSince(
+      String userId, DateTime since) async {
     try {
       final snap = await _wordProgress(userId)
           .where('updatedAt', isGreaterThan: Timestamp.fromDate(since))
           .get();
-      print('📥 Delta sync: found ${snap.docs.length} changed records since $since');
+      print(
+          '📥 Delta sync: found ${snap.docs.length} changed records since $since');
       return snap.docs.map((d) => d.data()).toList();
     } catch (e) {
       print('🔥 getWordProgressSince error: $e');
@@ -385,7 +450,9 @@ class FirebaseService {
 
       final snap = await query.get();
 
-      return snap.docs.map((d) => d.data()).toList(); // ⭐ không còn lỗi List<Object?>
+      return snap.docs
+          .map((d) => d.data())
+          .toList(); // ⭐ không còn lỗi List<Object?>
     } catch (e) {
       print('🔥 getQuizHistory error: $e');
       return [];
@@ -404,9 +471,9 @@ class FirebaseService {
   Future<void> syncPracticeResult(String userId, PracticeResult result) async {
     try {
       await _practiceHistory(userId).doc(result.id).set(
-        result.toFirebaseMap(),
-        SetOptions(merge: true),
-      );
+            result.toFirebaseMap(),
+            SetOptions(merge: true),
+          );
     } catch (e) {
       print('🔥 syncPracticeResult error: $e');
     }
@@ -415,7 +482,9 @@ class FirebaseService {
   /// Lấy toàn bộ lịch sử practice
   Future<List<Map<String, dynamic>>> getPracticeHistory(String userId) async {
     try {
-      final snap = await _practiceHistory(userId).orderBy('created_at', descending: true).get();
+      final snap = await _practiceHistory(userId)
+          .orderBy('created_at', descending: true)
+          .get();
       return snap.docs.map((d) => d.data()).toList();
     } catch (e) {
       print('🔥 getPracticeHistory error: $e');
@@ -428,7 +497,8 @@ class FirebaseService {
   /// ==========================
 
   /// Lưu object notificationSettings vào User Document
-  Future<void> updateNotificationSettings(String userId, Map<String, dynamic> settings) async {
+  Future<void> updateNotificationSettings(
+      String userId, Map<String, dynamic> settings) async {
     try {
       await _users.doc(userId).set({
         'notificationSettings': settings,
@@ -464,9 +534,9 @@ class FirebaseService {
 
   /// Push entry 1 ngày
   Future<void> saveStudyTimeEntry(
-    String userId, 
-    String date, 
-    int seconds, 
+    String userId,
+    String date,
+    int seconds,
     int goalMinutes,
   ) async {
     try {
@@ -485,7 +555,10 @@ class FirebaseService {
   /// Kéo về client
   Future<List<Map<String, dynamic>>> getStudyTimeHistory(String userId) async {
     try {
-      final snap = await _studyTimeHistory(userId).orderBy('date', descending: true).limit(30).get();
+      final snap = await _studyTimeHistory(userId)
+          .orderBy('date', descending: true)
+          .limit(30)
+          .get();
       return snap.docs.map((d) => d.data()).toList();
     } catch (e) {
       print('🔥 getStudyTimeHistory error: $e');
@@ -502,18 +575,22 @@ class FirebaseService {
   }
 
   /// Upload unlocked badges to Firebase
-  Future<void> syncBadges(String userId, Map<String, DateTime> unlockedBadges) async {
+  Future<void> syncBadges(
+      String userId, Map<String, DateTime> unlockedBadges) async {
     try {
       final batch = _firestore.batch();
       final ref = _badges(userId);
 
       for (final entry in unlockedBadges.entries) {
         final doc = ref.doc(entry.key);
-        batch.set(doc, {
-          'badge_id': entry.key,
-          'unlocked_at': entry.value.toIso8601String(),
-          'synced_at': DateTime.now().toIso8601String(),
-        }, SetOptions(merge: true));
+        batch.set(
+            doc,
+            {
+              'badge_id': entry.key,
+              'unlocked_at': entry.value.toIso8601String(),
+              'synced_at': DateTime.now().toIso8601String(),
+            },
+            SetOptions(merge: true));
       }
 
       await batch.commit();

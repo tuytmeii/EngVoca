@@ -59,7 +59,7 @@ export default function RecentUsersWidget() {
               initial={{ opacity: 0, x: -10 }}
               animate={{ opacity: 1, x: 0 }}
               transition={{ delay: i * 0.06 }}
-              className="flex items-center gap-3 p-2.5 rounded-xl hover:bg-white/40 dark:hover:bg-slate-800/40 transition-colors"
+              className="flex items-center gap-3 p-2.5 rounded-xl hover:bg-surface/60 dark:hover:bg-slate-800/40 transition-colors"
             >
               <div className={`w-9 h-9 rounded-full bg-gradient-to-br ${AVATAR_COLORS[i % AVATAR_COLORS.length]} flex items-center justify-center text-white text-xs font-bold flex-shrink-0`}>
                 {(user.displayName || "U").substring(0, 2).toUpperCase()}

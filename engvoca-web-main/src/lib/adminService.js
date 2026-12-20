@@ -31,6 +31,60 @@ import {
 import { db } from "./firebase";
 
 // ════════════════════════════════════════════
+//  IN-MEMORY TTL CACHE (tránh đọc lặp lại giữa các widget Admin)
+// ════════════════════════════════════════════
+const _adminCache = new Map(); // key -> { value, expiresAt }
+const _adminInFlight = new Map(); // key -> Promise
+
+async function cachedAdminFetch(key, ttlMs, fetcher) {
+  const now = Date.now();
+  const hit = _adminCache.get(key);
+  if (hit && hit.expiresAt > now) return hit.value;
+  if (_adminInFlight.has(key)) return _adminInFlight.get(key);
+
+  const promise = (async () => {
+    try {
+      const value = await fetcher();
+      _adminCache.set(key, { value, expiresAt: Date.now() + ttlMs });
+      return value;
+    } finally {
+      _adminInFlight.delete(key);
+    }
+  })();
+  _adminInFlight.set(key, promise);
+  return promise;
+}
+
+function invalidateAdminCache(keyOrPrefix) {
+  for (const key of _adminCache.keys()) {
+    if (key === keyOrPrefix || key.startsWith(keyOrPrefix)) {
+      _adminCache.delete(key);
+    }
+  }
+}
+
+async function _getUsersSampleDocs(maxCount = 200) {
+  return cachedAdminFetch(`users:sample:${maxCount}`, 60_000, async () => {
+    const snap = await getDocs(query(collection(db, "users"), limit(maxCount)));
+    return snap.docs;
+  });
+}
+
+async function _getAllUsersDocs() {
+  return cachedAdminFetch("users:all", 60_000, async () => {
+    const snap = await getDocs(collection(db, "users"));
+    return snap.docs;
+  });
+}
+
+async function _getAllPaymentsDocs() {
+  return cachedAdminFetch("payments:all", 60_000, async () => {
+    const snap = await getDocs(collection(db, "payments"));
+    return snap.docs;
+  });
+}
+
+// ════════════════════════════════════════════
 //  AUDIT LOG
 // ════════════════════════════════════════════
 
@@ -91,14 +145,48 @@ export async function commitVersionBump(adminUid) {
   ]);
 
   const pendingData = pendingDoc.exists() ? pendingDoc.data() : null;
-  if (!pendingData || (pendingData.pendingTopicsCount === 0 && pendingData.pendingWordsCount === 0)) {
+  // Counters are only a UI hint and can become stale after retries or
+  // partial writes. The draft documents are the release source of truth.
+  const [draftTopicsSnap, draftWordsSnap] = await Promise.all([
+    getDocs(query(collection(db, "topics"), where("contentVersion", "==", 0))),
+    getDocs(query(collection(db, "words"), where("contentVersion", "==", 0))),
+  ]);
+  const pendingTopicsCount = draftTopicsSnap.size;
+  const pendingWordsCount = draftWordsSnap.size;
+  const pendingPlansMap =
+    pendingData?.pendingPlans && typeof pendingData.pendingPlans === "object"
+      ? pendingData.pendingPlans
+      : {};
+  const pendingPlansCount =
+    Object.keys(pendingPlansMap).length || Number(pendingData?.pendingPlansCount || 0);
+
+  const releaseStateRef = doc(db, "system", "releaseState");
+  const existingRelease = await getDoc(releaseStateRef);
+  const existingState = existingRelease.exists() ? existingRelease.data() : {};
+  const activeRelease = existingState.status && existingState.status !== "completed"
+    ? existingState
+    : null;
+
+  // A partially completed release may have no Draft documents left. Continue
+  // recovery instead of returning early and leaving pending/system state split.
+  if (!activeRelease && pendingTopicsCount === 0 && pendingWordsCount === 0 && pendingPlansCount === 0) {
     return; // Nothing to publish
   }
 
   const currentTopicsVer = sysDoc.exists() ? (sysDoc.data().topicsVersion || 1) : 1;
   const currentWordsVer = sysDoc.exists() ? (sysDoc.data().wordsVersion || 1) : 1;
-  const newTopicsVer = pendingData.pendingTopicsCount > 0 ? currentTopicsVer + 1 : currentTopicsVer;
-  const newWordsVer = pendingData.pendingWordsCount > 0 ? currentWordsVer + 1 : currentWordsVer;
+  const currentPlansVer = sysDoc.exists() ? (sysDoc.data().plansVersion || 1) : 1;
+  const newTopicsVer = activeRelease?.topicsVersionAssigned || (pendingTopicsCount > 0 ? currentTopicsVer + 1 : currentTopicsVer);
+  const newWordsVer = activeRelease?.wordsVersionAssigned || (pendingWordsCount > 0 ? currentWordsVer + 1 : currentWordsVer);
+  const newPlansVer = activeRelease?.plansVersionAssigned || (pendingPlansCount > 0 ? currentPlansVer + 1 : currentPlansVer);
+  await setDoc(releaseStateRef, {
+    status: "preparing",
+    topicsVersionAssigned: newTopicsVer,
+    wordsVersionAssigned: newWordsVer,
+    plansVersionAssigned: newPlansVer,
+    startedAt: activeRelease?.startedAt || serverTimestamp(),
+    startedBy: activeRelease?.startedBy || adminUid,
+  }, { merge: true });
 
   // 2. Batch update draft documents
   // Note: Due to 500 limit, we might need pagination if there are many docs.
@@ -116,18 +204,16 @@ export async function commitVersionBump(adminUid) {
     }
   };
 
-  if (pendingData.pendingTopicsCount > 0) {
-    const draftTopics = await getDocs(query(collection(db, "topics"), where("contentVersion", "==", 0)));
-    draftTopics.docs.forEach(docSnap => {
+  if (pendingTopicsCount > 0) {
+    draftTopicsSnap.docs.forEach(docSnap => {
       batch.update(docSnap.ref, { contentVersion: newTopicsVer });
       operationCounter++;
       commitBatchIfNeeded();
     });
   }
 
-  if (pendingData.pendingWordsCount > 0) {
-    const draftWords = await getDocs(query(collection(db, "words"), where("contentVersion", "==", 0)));
-    draftWords.docs.forEach(docSnap => {
+  if (pendingWordsCount > 0) {
+    draftWordsSnap.docs.forEach(docSnap => {
       batch.update(docSnap.ref, { contentVersion: newWordsVer });
       operationCounter++;
       commitBatchIfNeeded();
@@ -139,45 +225,59 @@ export async function commitVersionBump(adminUid) {
   }
 
   await Promise.all(batchArray);
+  invalidateAdminCache("topics:admin");
+  await setDoc(releaseStateRef, { status: "documents_updated", updatedAt: serverTimestamp() }, { merge: true });
 
   // 3. Update system/contentVersion
   const sysUpdates = {};
-  if (pendingData.pendingTopicsCount > 0) {
+  if (pendingTopicsCount > 0 || activeRelease?.topicsVersionAssigned) {
     sysUpdates.topicsVersion = newTopicsVer;
     sysUpdates.lastTopicsBumpAt = serverTimestamp();
   }
-  if (pendingData.pendingWordsCount > 0) {
+  if (pendingWordsCount > 0 || activeRelease?.wordsVersionAssigned) {
     sysUpdates.wordsVersion = newWordsVer;
     sysUpdates.lastWordsBumpAt = serverTimestamp();
   }
+  if (pendingPlansCount > 0 || activeRelease?.plansVersionAssigned) {
+    sysUpdates.plansVersion = newPlansVer;
+    sysUpdates.lastPlansBumpAt = serverTimestamp();
+  }
   sysUpdates.lastUpdatedAt = serverTimestamp();
   await setDoc(sysRef, sysUpdates, { merge: true });
+  await setDoc(releaseStateRef, { status: "system_version_updated", updatedAt: serverTimestamp() }, { merge: true });
 
   // 4. Save Release Note
-  const maxVersion = Math.max(newTopicsVer, newWordsVer);
-  const releaseRef = doc(collection(db, "releases"), `v${maxVersion}`);
-  await setDoc(releaseRef, {
-    ...pendingData,
+  const maxVersion = Math.max(newTopicsVer, newWordsVer, newPlansVer);
+  const releaseNoteRef = doc(collection(db, "releases"), `v${maxVersion}`);
+  await setDoc(releaseNoteRef, {
+    ...(pendingData || {}),
     publishedAt: serverTimestamp(),
     publishedBy: adminUid,
     topicsVersionAssigned: newTopicsVer,
-    wordsVersionAssigned: newWordsVer
+    wordsVersionAssigned: newWordsVer,
+    plansVersionAssigned: newPlansVer,
+    publishedPlans: pendingPlansMap,
   });
 
   // 5. Reset Pending
   await setDoc(pendingRef, {
     pendingTopicsCount: 0,
     pendingWordsCount: 0,
+    pendingPlansCount: 0,
+    pendingPlans: {},
     changesSummary: [],
     updatedAt: serverTimestamp()
   });
+  await setDoc(releaseStateRef, { status: "completed", completedAt: serverTimestamp(), updatedAt: serverTimestamp() }, { merge: true });
 
-  await writeAuditLog(adminUid, "PUBLISH_RELEASE", releaseRef.id, {
+  await writeAuditLog(adminUid, "PUBLISH_RELEASE", releaseNoteRef.id, {
     topicsVersion: newTopicsVer,
     wordsVersion: newWordsVer,
-    topicsCount: pendingData.pendingTopicsCount || 0,
-    wordsCount: pendingData.pendingWordsCount || 0,
-    summary: (pendingData.changesSummary || []).slice(-5),
+    plansVersion: newPlansVer,
+    topicsCount: pendingTopicsCount,
+    wordsCount: pendingWordsCount,
+    plansCount: pendingPlansCount,
+    summary: (pendingData?.changesSummary || []).slice(-5),
   });
 }
 
@@ -304,8 +404,7 @@ async function computeLiveStats() {
     weekAgo.setDate(weekAgo.getDate() - 7);
     const weekAgoStr = weekAgo.toISOString();
 
-    const usersQuery = query(collection(db, "users"), limit(200));
-    const usersDocsSnap = await getDocs(usersQuery);
+    const usersDocsSnap = { docs: await _getUsersSampleDocs(200) };
 
     let totalReviewsSum = 0;
     let totalLapsesSum = 0;
@@ -393,22 +492,21 @@ export async function saveDailyStats(stats) {
  */
 export async function getDailyStatsHistory(days = 7) {
   try {
-    const q = query(
-      collection(db, "analytics"),
-      orderBy("__name__", "desc"),
-      limit(days)
+    const dateKeys = [];
+    const now = new Date();
+    for (let i = days - 1; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+      dateKeys.push(
+        `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
+      );
+    }
+    const snaps = await Promise.all(
+      dateKeys.map((dateStr) => getDoc(doc(db, "analytics", `dailyStats_${dateStr}`)))
     );
-    const snap = await getDocs(q);
-    const data = snap.docs.map(d => {
-      const id = d.id;
-      const dateStr = id.replace("dailyStats_", "");
-      return {
-        date: dateStr,
-        ...d.data()
-      };
-    }).reverse();
-    return data;
-  } catch(err) {
+    return snaps
+      .map((snap, idx) => (snap.exists() ? { date: dateKeys[idx], ...snap.data() } : null))
+      .filter(Boolean);
+  } catch (err) {
     console.error("Failed to fetch daily stats history:", err);
     return [];
   }
@@ -486,6 +584,49 @@ export async function getUserSubcollection(
   return { items, lastDoc, hasMore: snap.docs.length === maxCount };
 }
 
+export async function resetUserLearningProgress(adminUid, uid) {
+  const userRef = doc(db, "users", uid);
+  const before = await getUserDetail(uid);
+  if (!before) throw new Error("User không tồn tại");
+
+  const progressSnap = await getDocs(collection(db, "users", uid, "wordProgress"));
+  const batchSize = 450;
+  for (let i = 0; i < progressSnap.docs.length; i += batchSize) {
+    const batch = writeBatch(db);
+    progressSnap.docs.slice(i, i + batchSize).forEach((progressDoc) => {
+      batch.delete(progressDoc.ref);
+    });
+    await batch.commit();
+  }
+
+  const resetVersion = Number(before.learningResetVersion || 0) + 1;
+  await setDoc(userRef, {
+    learnedWords: 0,
+    topicProgress: {},
+    totalReviews: 0,
+    totalLapses: 0,
+    dailyWordCounts: {},
+    dailyStats: {},
+    learningResetAt: serverTimestamp(),
+    learningResetVersion: resetVersion,
+    lastChangeSource: "admin",
+    lastSyncedAt: serverTimestamp(),
+  }, { merge: true });
+
+  await writeAuditLog(adminUid, "RESET_LEARNING_PROGRESS", uid, {
+    before: {
+      learnedWords: before.learnedWords || 0,
+      topicProgress: before.topicProgress || {},
+      totalReviews: before.totalReviews || 0,
+      totalLapses: before.totalLapses || 0,
+      wordProgressCount: progressSnap.size,
+    },
+    after: { learnedWords: 0, topicProgress: {}, totalReviews: 0, totalLapses: 0 },
+    resetVersion,
+  });
+  return { resetVersion, deletedProgress: progressSnap.size };
+}
+
 /**
  * Update specific admin-allowed fields on a user
  */
@@ -515,7 +656,9 @@ export async function updateUserField(adminUid, uid, field, value) {
 // ════════════════════════════════════════════
 
 /**
- * Get paginated words list
+ * Get paginated words list. Fetches up to `maxDocs` ordered by word and
+ * filters deleted client-side, so hiding deleted words cannot silently drop
+ * live records the way a plain `limit(pageSize)` + post-filter would.
  */
 export async function getAllWordsAdmin({
   pageSize = 50,
@@ -526,19 +669,34 @@ export async function getAllWordsAdmin({
   let constraints = [];
 
   if (topicFilter) {
-    constraints.push(where("topic_id", "==", topicFilter));
-  }
-
-  if (!includeDeleted) {
-    // Client-side filter for now (Firestore != queries need composite index)
+    // Topic filter chọn parent vẫn phải bao gồm words của child topics.
+    // Firestore `in` giới hạn 10 giá trị; nếu vượt, gộp parent + 9 child đầu
+    // để query vẫn hợp lệ (topic tree hiếm khi vượt ngưỡng này).
+    let topicIds = [topicFilter];
+    try {
+      const allTopics = await getTopicsAdmin();
+      const selected = allTopics.find((t) => t.id === topicFilter);
+      if (selected) {
+        for (const t of allTopics) {
+          const parentId = t.parent_id || t.parentId;
+          if (parentId && parentId === topicFilter) topicIds.push(t.id);
+        }
+      }
+    } catch (err) {
+      console.warn("Failed to expand child topics, falling back to exact topic:", err);
+    }
+    constraints.push(where("topic_id", "in", topicIds.slice(0, 10)));
   }
 
   constraints.push(orderBy("word", "asc"));
-  constraints.push(limit(pageSize));
 
   if (cursor) {
     constraints.push(startAfter(cursor));
   }
+
+  // Khi ẩn deleted, lấy dư hệ số 2 để sau khi lọc client-side vẫn đủ pageSize.
+  const fetchLimit = includeDeleted ? pageSize : pageSize * 2;
+  constraints.push(limit(fetchLimit));
 
   const q = query(collection(db, "words"), ...constraints);
   const snap = await getDocs(q);
@@ -550,7 +708,7 @@ export async function getAllWordsAdmin({
   }
 
   const lastDoc = snap.docs[snap.docs.length - 1] || null;
-  return { words, lastDoc, hasMore: snap.docs.length === pageSize };
+  return { words, lastDoc, hasMore: snap.docs.length === fetchLimit };
 }
 
 /**
@@ -660,7 +818,9 @@ export async function restoreWord(adminUid, wordId) {
     deleted: false,
     deletedAt: null,
     deletedBy: null,
+    contentVersion: 0,
   });
+  await _recordPendingChange("wordsVersion", 1, `♻️ Khôi phục từ vựng`);
 
   const wordDoc = await getDoc(doc(db, "words", wordId));
   const wordData = wordDoc.data();
@@ -774,11 +934,13 @@ export async function batchImportWords(adminUid, wordsArray) {
  * Get all topics (small collection, no pagination needed)
  */
 export async function getTopicsAdmin() {
-  const q = query(collection(db, "topics"), orderBy("order_index", "asc"));
-  const snap = await getDocs(q);
-  return snap.docs
-    .map((d) => ({ id: d.id, ...d.data() }))
-    .filter((t) => !t.deleted);
+  return cachedAdminFetch("topics:admin", 2 * 60_000, async () => {
+    const q = query(collection(db, "topics"), orderBy("order_index", "asc"));
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => ({ id: d.id, ...d.data() }))
+      .filter((t) => !t.deleted);
+  });
 }
 
 /**
@@ -796,10 +958,12 @@ export async function createTopic(adminUid, topicData) {
     is_unlocked: 1,
     image_url: topicData.image_url || null,
     status: topicData.status || "published",
+    requiredPlan: ["free", "plus", "premium"].includes(topicData.requiredPlan) ? topicData.requiredPlan : "free",
     contentVersion: 0,
   };
 
   const ref = await addDoc(collection(db, "topics"), data);
+  invalidateAdminCache("topics:admin");
   await _recordPendingChange("topicsVersion", 1, `➕ Thêm chủ đề: ${topicData.name}`);
 
   await writeAuditLog(adminUid, "CREATE_TOPIC", ref.id, { name: data.name, parent_id: data.parent_id || null, icon_url: data.icon_url || null });
@@ -814,6 +978,7 @@ export async function updateTopic(adminUid, topicId, changes) {
     ...changes,
     contentVersion: 0
   });
+  invalidateAdminCache("topics:admin");
   await _recordPendingChange("topicsVersion", 1, `✏️ Sửa chủ đề`);
 
   await writeAuditLog(adminUid, "UPDATE_TOPIC", topicId, {
@@ -826,16 +991,78 @@ export async function updateTopic(adminUid, topicId, changes) {
  * Delete a topic
  */
 export async function deleteTopic(adminUid, topicId, topicName) {
-  // Soft-delete: mark as deleted so mobile sync can detect it
-  await updateDoc(doc(db, "topics", topicId), {
-    deleted: true,
-    deletedAt: new Date().toISOString(),
-    deletedBy: adminUid,
-    contentVersion: 0
-  });
-  await _recordPendingChange("topicsVersion", 1, `🗑️ Xoá chủ đề: ${topicName}`);
+  // Tombstone cascade: soft-delete topic + mọi child topics + mọi words thuộc
+  // topic này. Mỗi document được đưa về Draft (contentVersion: 0) để publish
+  // cấp version mới, và mobile nhận deletion qua delta (deleted: true → xoá local).
+  const childrenSnap = await getDocs(
+    query(collection(db, "topics"), where("parent_id", "==", topicId))
+  );
+  const childIds = childrenSnap.docs.map((d) => d.id);
+  const allTopicIds = [topicId, ...childIds];
 
-  await writeAuditLog(adminUid, "DELETE_TOPIC", topicId, { name: topicName });
+  // Words thuộc topic và các child topics (Firestore `in` giới hạn 10).
+  const wordsSnaps = [];
+  for (let i = 0; i < allTopicIds.length; i += 10) {
+    const chunk = allTopicIds.slice(i, i + 10);
+    wordsSnaps.push(await getDocs(query(collection(db, "words"), where("topic_id", "in", chunk))));
+  }
+
+  const batchArray = [];
+  let batch = writeBatch(db);
+  let operationCounter = 0;
+  const commitBatchIfNeeded = () => {
+    if (operationCounter === 450) {
+      batchArray.push(batch.commit());
+      batch = writeBatch(db);
+      operationCounter = 0;
+    }
+  };
+
+  const markDeleted = (docRef, extra = {}) => {
+    batch.update(docRef, {
+      deleted: true,
+      deletedAt: new Date().toISOString(),
+      deletedBy: adminUid,
+      contentVersion: 0,
+      ...extra,
+    });
+    operationCounter++;
+    commitBatchIfNeeded();
+  };
+
+  markDeleted(doc(db, "topics", topicId));
+  for (const child of childrenSnap.docs) {
+    markDeleted(child.ref);
+  }
+  for (const snap of wordsSnaps) {
+    for (const wordDoc of snap.docs) {
+      if (wordDoc.data().deleted === true) continue;
+      markDeleted(wordDoc.ref);
+    }
+  }
+  if (operationCounter > 0) {
+    batchArray.push(batch.commit());
+  }
+  await Promise.all(batchArray);
+  invalidateAdminCache("topics:admin");
+
+  await _recordPendingChange(
+    "topicsVersion",
+    1 + childIds.length,
+    `🗑️ Xoá chủ đề: ${topicName}${childIds.length ? ` (+${childIds.length} chủ đề con)` : ""}`
+  );
+  if (wordsSnaps.some((s) => !s.empty)) {
+    const deletedWords = wordsSnaps.reduce((sum, s) => sum + s.docs.filter((d) => d.data().deleted !== true).length, 0);
+    if (deletedWords > 0) {
+      await _recordPendingChange("wordsVersion", deletedWords, `🗑️ Xoá ${deletedWords} từ thuộc chủ đề ${topicName}`);
+    }
+  }
+
+  await writeAuditLog(adminUid, "DELETE_TOPIC", topicId, {
+    name: topicName,
+    childrenDeleted: childIds.length,
+    tombstone: true,
+  });
 }
 
 /**
@@ -847,6 +1074,7 @@ export async function reorderTopics(adminUid, orderedIds) {
     batch.update(doc(db, "topics", id), { order_index: index, contentVersion: 0 });
   });
   await batch.commit();
+  invalidateAdminCache("topics:admin");
   await _recordPendingChange("topicsVersion", orderedIds.length, `🔃 Sắp xếp lại ${orderedIds.length} chủ đề`);
 
   await writeAuditLog(adminUid, "REORDER_TOPICS", null, {
@@ -903,12 +1131,11 @@ export async function getSyncOverview({ pageSize = 20, cursor = null } = {}) {
  * Get streak distribution from user sample
  */
 export async function getStreakDistribution() {
-  const q = query(collection(db, "users"), limit(200));
-  const snap = await getDocs(q);
+  const docs = await _getUsersSampleDocs(200);
 
   const buckets = { "0": 0, "1-7": 0, "8-30": 0, "30+": 0 };
 
-  snap.docs.forEach((d) => {
+  docs.forEach((d) => {
     const streak = d.data().currentStreak || 0;
     if (streak === 0) buckets["0"]++;
     else if (streak <= 7) buckets["1-7"]++;
@@ -942,32 +1169,43 @@ export async function getPendingRelease() {
   try {
     const snap = await getDoc(doc(db, "system", "pendingRelease"));
     if (snap.exists()) {
-      return snap.data();
+      const data = snap.data();
+      return {
+        pendingWordsCount: 0,
+        pendingTopicsCount: 0,
+        pendingPlansCount: 0,
+        pendingPlans: {},
+        changesSummary: [],
+        ...data,
+      };
     }
-    return { pendingWordsCount: 0, pendingTopicsCount: 0, changesSummary: [] };
+    return { pendingWordsCount: 0, pendingTopicsCount: 0, pendingPlansCount: 0, pendingPlans: {}, changesSummary: [] };
   } catch (err) {
     console.error("Failed to get pending release:", err);
-    return { pendingWordsCount: 0, pendingTopicsCount: 0, changesSummary: [] };
+    return { pendingWordsCount: 0, pendingTopicsCount: 0, pendingPlansCount: 0, pendingPlans: {}, changesSummary: [] };
   }
 }
 
 /**
- * Get actual draft items (contentVersion == 0) for detail view
+ * Get actual draft items (contentVersion == 0) + pending plan updates for detail view
  */
 export async function getDraftItems() {
   try {
-    const [topicsSnap, wordsSnap] = await Promise.all([
+    const [topicsSnap, wordsSnap, pendingSnap] = await Promise.all([
       getDocs(query(collection(db, "topics"), where("contentVersion", "==", 0))),
-      getDocs(query(collection(db, "words"), where("contentVersion", "==", 0), limit(200)))
+      getDocs(query(collection(db, "words"), where("contentVersion", "==", 0), limit(200))),
+      getDoc(doc(db, "system", "pendingRelease")),
     ]);
 
     const draftTopics = topicsSnap.docs.map(d => ({ id: d.id, ...d.data() }));
     const draftWords = wordsSnap.docs.map(d => ({ id: d.id, word: d.data().word, meaning: d.data().meaning, topic_id: d.data().topic_id }));
+    const pendingPlansObj = pendingSnap.exists() ? (pendingSnap.data()?.pendingPlans || {}) : {};
+    const draftPlans = Object.values(pendingPlansObj);
 
-    return { draftTopics, draftWords };
+    return { draftTopics, draftWords, draftPlans };
   } catch (err) {
     console.error("Failed to get draft items:", err);
-    return { draftTopics: [], draftWords: [] };
+    return { draftTopics: [], draftWords: [], draftPlans: [] };
   }
 }
 
@@ -975,12 +1213,11 @@ export async function getDraftItems() {
  * Get XP distribution from user sample
  */
 export async function getXpDistribution() {
-  const q = query(collection(db, "users"), limit(200));
-  const snap = await getDocs(q);
+  const docs = await _getUsersSampleDocs(200);
 
   const buckets = { "0-100": 0, "100-500": 0, "500-1000": 0, "1000-5000": 0, "5000+": 0 };
 
-  snap.docs.forEach((d) => {
+  docs.forEach((d) => {
     const xp = d.data().totalXp || 0;
     if (xp < 100) buckets["0-100"]++;
     else if (xp < 500) buckets["100-500"]++;
@@ -1007,13 +1244,14 @@ export async function getContentVersion() {
       return {
         wordsVersion: data.wordsVersion || 0,
         topicsVersion: data.topicsVersion || 0,
+        plansVersion: data.plansVersion || 0,
         lastUpdatedAt: data.lastUpdatedAt?.toDate?.()?.toISOString() || null,
       };
     }
-    return { wordsVersion: 0, topicsVersion: 0, lastUpdatedAt: null };
+    return { wordsVersion: 0, topicsVersion: 0, plansVersion: 0, lastUpdatedAt: null };
   } catch (err) {
     console.error("Failed to get content version:", err);
-    return { wordsVersion: 0, topicsVersion: 0, lastUpdatedAt: null };
+    return { wordsVersion: 0, topicsVersion: 0, plansVersion: 0, lastUpdatedAt: null };
   }
 }
 
@@ -1199,19 +1437,40 @@ export async function getFeatureFlags() {
   }
 }
 
+function normalizeFeatureFlagKey(flagKey) {
+  const key = String(flagKey || "").trim().toLowerCase();
+  if (!/^[a-z][a-z0-9_]{1,63}$/.test(key) || key.includes(".")) {
+    throw new Error("Flag key phải bắt đầu bằng chữ, chỉ gồm a-z, 0-9, _ và dài 2-64 ký tự");
+  }
+  return key;
+}
+
 /**
  * Toggle a single feature flag
  */
 export async function toggleFeatureFlag(adminUid, flagKey, enabled) {
+  const key = normalizeFeatureFlagKey(flagKey);
+  const current = await getFeatureFlags();
+  const before = current.flags?.[key]?.enabled === true;
+  if (!(key in (current.flags || {}))) {
+    throw new Error(`Feature flag "${key}" không tồn tại`);
+  }
+
+  // Use nested object with merge:true — setDoc does NOT expand dot-notation keys.
   await setDoc(doc(db, FLAGS_DOC), {
-    [`flags.${flagKey}.enabled`]: enabled,
+    flags: {
+      [key]: {
+        enabled: Boolean(enabled),
+      },
+    },
     updatedAt: serverTimestamp(),
     updatedBy: adminUid,
   }, { merge: true });
 
-  await writeAuditLog(adminUid, "TOGGLE_FLAG", flagKey, {
-    flag: flagKey,
-    enabled,
+  await writeAuditLog(adminUid, "TOGGLE_FLAG", key, {
+    flag: key,
+    before,
+    after: Boolean(enabled),
   });
 }
 
@@ -1219,18 +1478,26 @@ export async function toggleFeatureFlag(adminUid, flagKey, enabled) {
  * Create a new feature flag
  */
 export async function createFeatureFlag(adminUid, flagKey, label, description) {
+  const key = normalizeFeatureFlagKey(flagKey);
+  const current = await getFeatureFlags();
+  if (current.flags?.[key]) {
+    throw new Error(`Feature flag "${key}" đã tồn tại`);
+  }
+
   await setDoc(doc(db, FLAGS_DOC), {
-    [`flags.${flagKey}`]: {
-      enabled: false,
-      label,
-      description,
-      createdAt: new Date().toISOString(),
+    flags: {
+      [key]: {
+        enabled: false,
+        label: String(label || "").trim(),
+        description: String(description || "").trim(),
+        createdAt: new Date().toISOString(),
+      },
     },
     updatedAt: serverTimestamp(),
     updatedBy: adminUid,
   }, { merge: true });
 
-  await writeAuditLog(adminUid, "CREATE_FLAG", flagKey, { label });
+  await writeAuditLog(adminUid, "CREATE_FLAG", key, { label: String(label || "").trim(), after: false });
 }
 
 /**
@@ -1335,7 +1602,10 @@ export async function restoreTopic(adminUid, topicId) {
     deleted: false,
     deletedAt: null,
     deletedBy: null,
+    contentVersion: 0,
   });
+  invalidateAdminCache("topics:admin");
+  await _recordPendingChange("topicsVersion", 1, `♻️ Khôi phục chủ đề`);
   await writeAuditLog(adminUid, "RESTORE_TOPIC", topicId, {});
 }
 
@@ -1508,10 +1778,65 @@ export async function getPlans() {
  * Update a plan
  */
 export async function updatePlan(adminUid, planId, changes) {
-  await updateDoc(doc(db, "plans", planId), {
+  const planRef = doc(db, "plans", planId);
+  await updateDoc(planRef, {
     ...changes,
     updatedAt: serverTimestamp(),
   });
+
+  // Record plan change into Pending Release so Admin can see & Publish it to clients
+  try {
+    const [updatedSnap, pendingSnap] = await Promise.all([
+      getDoc(planRef),
+      getDoc(doc(db, "system", "pendingRelease")),
+    ]);
+    const planData = updatedSnap.exists() ? updatedSnap.data() : changes;
+    const prevPending = pendingSnap.exists() ? pendingSnap.data() : {};
+    const nextPlansMap = {
+      ...(prevPending.pendingPlans && typeof prevPending.pendingPlans === "object"
+        ? prevPending.pendingPlans
+        : {}),
+      [planId]: {
+        id: planId,
+        name: planData?.name || planId,
+        price: Number(planData?.price ?? 0),
+        priceYearly: planData?.priceYearly ?? null,
+        aiCallsPerDay:
+          planData?.aiCallsPerDay ??
+          planData?.limitations?.maxAiCallsPerDay ??
+          0,
+        isActive: planData?.isActive !== false,
+      },
+    };
+    const quotaText =
+      Number(nextPlansMap[planId].aiCallsPerDay) === -1
+        ? "AI không giới hạn"
+        : `${nextPlansMap[planId].aiCallsPerDay} lượt AI/ngày`;
+    const priceText =
+      nextPlansMap[planId].price === 0
+        ? "Miễn phí"
+        : `${Number(nextPlansMap[planId].price).toLocaleString("vi-VN")}đ/tháng`;
+    const timeString = new Date().toLocaleTimeString("vi-VN", {
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    });
+    await setDoc(
+      doc(db, "system", "pendingRelease"),
+      {
+        pendingPlans: nextPlansMap,
+        pendingPlansCount: Object.keys(nextPlansMap).length,
+        changesSummary: arrayUnion(
+          `[${timeString}] 💎 Cập nhật gói ${nextPlansMap[planId].name}: ${priceText} · ${quotaText}`
+        ),
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
+  } catch (err) {
+    console.warn("Failed to record pending plan release:", err);
+  }
+
   await writeAuditLog(adminUid, "UPDATE_PLAN", planId, { changedFields: Object.keys(changes) });
 }
 
@@ -1519,8 +1844,8 @@ export async function updatePlan(adminUid, planId, changes) {
  * Get revenue statistics
  */
 export async function getRevenueStats() {
-  const paymentsSnap = await getDocs(collection(db, "payments"));
-  const payments = paymentsSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  const paymentDocs = await _getAllPaymentsDocs();
+  const payments = paymentDocs.map((d) => ({ id: d.id, ...d.data() }));
 
   const completed = payments.filter((p) => p.status === "completed");
   const totalRevenue = completed.reduce((sum, p) => sum + (p.amount || 0), 0);
@@ -1553,6 +1878,13 @@ export async function getRevenueStats() {
     return exp > now;
   }).length;
 
+  // Count unique users with a currently active paid entitlement.
+  const activeUserIds = new Set();
+  completed.forEach((p) => {
+    const exp = p.expiresAt?.toDate ? p.expiresAt.toDate() : new Date(p.expiresAt || 0);
+    if (exp > now && p.userId) activeUserIds.add(p.userId);
+  });
+
   return {
     totalRevenue,
     thisMonthRevenue,
@@ -1561,16 +1893,15 @@ export async function getRevenueStats() {
     totalTransactions: payments.length,
     successfulTransactions: completed.length,
     failedTransactions: payments.filter((p) => p.status === "failed").length,
-    activeSubscriptions,
-  };
+    activeSubscriptions: activeUserIds.size,  };
 }
 
 /**
  * Get revenue by month (for chart)
  */
 export async function getRevenueByMonth(months = 6) {
-  const paymentsSnap = await getDocs(collection(db, "payments"));
-  const completed = paymentsSnap.docs
+  const paymentDocs = await _getAllPaymentsDocs();
+  const completed = paymentDocs
     .map((d) => d.data())
     .filter((p) => p.status === "completed");
 
@@ -1597,20 +1928,22 @@ export async function getRevenueByMonth(months = 6) {
  * Get revenue breakdown by plan
  */
 export async function getRevenueByPlan() {
-  const paymentsSnap = await getDocs(collection(db, "payments"));
-  const completed = paymentsSnap.docs
+  const paymentDocs = await _getAllPaymentsDocs();
+  const completed = paymentDocs
     .map((d) => d.data())
     .filter((p) => p.status === "completed");
 
-  const byPlan = {};
+  const byPlan = { plus: { revenue: 0, count: 0 }, premium: { revenue: 0, count: 0 } };
   completed.forEach((p) => {
-    const plan = p.plan || "unknown";
-    if (!byPlan[plan]) byPlan[plan] = { revenue: 0, count: 0 };
-    byPlan[plan].revenue += p.amount || 0;
+    const plan = p.plan || p.planId;
+    if (!byPlan[plan]) return;
+    byPlan[plan].revenue += Number(p.amount) || 0;
     byPlan[plan].count++;
   });
 
-  return Object.entries(byPlan).map(([name, data]) => ({
+  return Object.entries(byPlan)
+    .filter(([, data]) => data.count > 0)
+    .map(([name, data]) => ({
     name: name.charAt(0).toUpperCase() + name.slice(1),
     value: data.revenue,
     count: data.count,
@@ -1621,14 +1954,15 @@ export async function getRevenueByPlan() {
  * Get payment method distribution
  */
 export async function getPaymentMethodStats() {
-  const paymentsSnap = await getDocs(collection(db, "payments"));
-  const completed = paymentsSnap.docs
+  const paymentDocs = await _getAllPaymentsDocs();
+  const completed = paymentDocs
     .map((d) => d.data())
     .filter((p) => p.status === "completed");
 
   const byMethod = {};
   completed.forEach((p) => {
-    const method = p.method || "unknown";
+    const method = String(p.method || (p.provider === "VNPAY" ? "vnpay" : "unknown")).toLowerCase();
+    if (method === "unknown") return;
     if (!byMethod[method]) byMethod[method] = 0;
     byMethod[method]++;
   });
@@ -1640,10 +1974,12 @@ export async function getPaymentMethodStats() {
     demo: "Demo",
   };
 
-  return Object.entries(byMethod).map(([method, count]) => ({
-    name: labels[method] || method,
-    value: count,
-  }));
+  return Object.entries(byMethod)
+    .filter(([method]) => method !== "unknown")
+    .map(([method, count]) => ({
+      name: labels[method] || "Không xác định",
+      value: count,
+    }));
 }
 
 /**
@@ -1656,25 +1992,43 @@ export async function getPaymentHistory({ pageSize = 20 } = {}) {
     limit(pageSize)
   );
   const snap = await getDocs(q);
-  return snap.docs.map((d) => {
+  const rows = snap.docs.map((d) => {
     const data = d.data();
     return {
       id: d.id,
       ...data,
+      plan: data.plan || data.planId || "unknown",
+      method: String(data.method || (data.provider === "VNPAY" ? "vnpay" : "unknown")).toLowerCase(),
+      userName: data.userName || null,
+      userEmail: data.userEmail || null,
       createdAt: data.createdAt?.toDate ? data.createdAt.toDate().toISOString() : data.createdAt,
       completedAt: data.completedAt?.toDate ? data.completedAt.toDate().toISOString() : data.completedAt,
       expiresAt: data.expiresAt?.toDate ? data.expiresAt.toDate().toISOString() : data.expiresAt,
     };
   });
+
+  const missingUserIds = [...new Set(rows.filter((r) => !r.userName && r.userId).map((r) => r.userId))];
+  if (missingUserIds.length) {
+    const userDocs = await Promise.all(missingUserIds.map((uid) => getDoc(doc(db, "users", uid))));
+    const users = new Map(userDocs.map((snap) => [snap.id, snap.exists() ? snap.data() : {}]));
+    rows.forEach((row) => {
+      const user = users.get(row.userId);
+      if (user) {
+        row.userName = user.displayName || user.name || user.email || "Unknown";
+        row.userEmail = user.email || row.userEmail || "";
+      }
+    });
+  }
+  return rows;
 }
 
 /**
  * Get user plan distribution (for pie chart)
  */
 export async function getPlanDistribution() {
-  const usersSnap = await getDocs(collection(db, "users"));
+  const userDocs = await _getAllUsersDocs();
   const dist = { free: 0, plus: 0, premium: 0 };
-  usersSnap.docs.forEach((d) => {
+  userDocs.forEach((d) => {
     const plan = d.data().plan || "free";
     if (dist[plan] !== undefined) dist[plan]++;
     else dist.free++;
@@ -1698,7 +2052,7 @@ function toMillis(v) {
  * User growth by month (new users + cumulative)
  */
 export async function getUserGrowthByMonth(months = 6) {
-  const snap = await getDocs(collection(db, "users"));
+  const userDocs = await _getAllUsersDocs();
   const now = new Date();
   const buckets = [];
   for (let i = months - 1; i >= 0; i--) {
@@ -1712,7 +2066,7 @@ export async function getUserGrowthByMonth(months = 6) {
   }
   const startMs = new Date(now.getFullYear(), now.getMonth() - (months - 1), 1).getTime();
   let before = 0;
-  snap.docs.forEach((docSnap) => {
+  userDocs.forEach((docSnap) => {
     const ms = toMillis(docSnap.data().createdAt);
     if (!ms) return;
     if (ms < startMs) {
@@ -1735,9 +2089,9 @@ export async function getUserGrowthByMonth(months = 6) {
  * Conversion funnel: All users -> Paid (Plus+Premium) -> Premium
  */
 export async function getConversionFunnel() {
-  const snap = await getDocs(collection(db, "users"));
+  const userDocs = await _getAllUsersDocs();
   let total = 0, plus = 0, premium = 0;
-  snap.docs.forEach((d) => {
+  userDocs.forEach((d) => {
     total++;
     const plan = d.data().plan || "free";
     if (plan === "plus") plus++;
@@ -1757,18 +2111,55 @@ export async function getConversionFunnel() {
 }
 
 /**
- * Topic learning stats: words per topic + learners count (sampled)
+ * Topic learning stats: aggregate users.topicProgress by parent topic.
+ * topicProgress stores learned-word counts, while topic totals come from the
+ * catalog tree (parent + children). This avoids relying on optional denormalized
+ * learner_count/avg_completion fields that are absent on older topics.
  */
 export async function getTopicLearningStats() {
-  const topics = (await getTopicsAdmin()).filter((t) => !t.parent_id);
-  return topics
-    .map((t) => ({
-      name: t.name,
-      words: t.total_words || 0,
-      learners: t.learner_count || 0,
-      completionRate: t.avg_completion || 0,
-      color: t.color_hex || "#3b82f6",
-    }))
+  const allTopics = await getTopicsAdmin();
+  const parents = allTopics.filter((topic) => !topic.parent_id && !topic.parentId);
+  const childrenByParent = new Map();
+
+  for (const topic of allTopics) {
+    const parentId = topic.parent_id || topic.parentId;
+    if (!parentId) continue;
+    const children = childrenByParent.get(parentId) || [];
+    children.push(topic);
+    childrenByParent.set(parentId, children);
+  }
+
+  const userDocs = await _getAllUsersDocs();
+  const userCount = userDocs.length;
+  return parents
+    .map((topic) => {
+      const topicId = topic.id;
+      const children = childrenByParent.get(topicId) || [];
+      const topicIds = [topicId, ...children.map((child) => child.id)];
+      const words = topicIds.reduce((sum, id) => {
+        const catalogTopic = allTopics.find((item) => item.id === id);
+        return sum + Number(catalogTopic?.total_words || 0);
+      }, 0);
+
+      let learners = 0;
+      let completionSum = 0;
+      userDocs.forEach((userDoc) => {
+        const progress = userDoc.data().topicProgress || {};
+        const learned = topicIds.reduce((sum, id) => sum + Number(progress[id] || 0), 0);
+        if (learned > 0) learners++;
+        if (words > 0) completionSum += Math.min(100, (learned / words) * 100);
+      });
+
+      return {
+        name: topic.name,
+        words,
+        learners,
+        completionRate: userCount > 0 && words > 0
+          ? Math.round(completionSum / userCount)
+          : 0,
+        color: topic.color_hex || "#3b82f6",
+      };
+    })
     .sort((a, b) => b.learners - a.learners || b.words - a.words)
     .slice(0, 8);
 }
@@ -1782,66 +2173,68 @@ export async function getTopicLearningStats() {
  * ai_logs: { uid, feature, source: "ollama"|"cache", ok, reason, latencyMs, createdAt }
  */
 export async function getAiUsageStats(days = 7) {
-  const since = Timestamp.fromDate(new Date(Date.now() - days * 24 * 60 * 60 * 1000));
-  const snap = await getDocs(
-    query(
-      collection(db, "ai_logs"),
-      where("createdAt", ">=", since),
-      orderBy("createdAt", "desc"),
-      limit(5000)
-    )
-  );
+  return cachedAdminFetch(`aiUsage:${days}`, 60_000, async () => {
+    const since = Timestamp.fromDate(new Date(Date.now() - days * 24 * 60 * 60 * 1000));
+    const snap = await getDocs(
+      query(
+        collection(db, "ai_logs"),
+        where("createdAt", ">=", since),
+        orderBy("createdAt", "desc"),
+        limit(1000)
+      )
+    );
 
-  const total = snap.size;
-  let okCount = 0, cacheCount = 0, ollamaOk = 0, failCount = 0;
-  let latencySum = 0, latencyN = 0;
-  const byReason = {};
-  const byFeature = {};
-  const byDay = {};
+    const total = snap.size;
+    let okCount = 0, cacheCount = 0, ollamaOk = 0, failCount = 0;
+    let latencySum = 0, latencyN = 0;
+    const byReason = {};
+    const byFeature = {};
+    const byDay = {};
 
-  snap.forEach((d) => {
-    const x = d.data();
-    const feature = x.feature || "unknown";
-    byFeature[feature] = (byFeature[feature] || 0) + 1;
+    snap.forEach((d) => {
+      const x = d.data();
+      const feature = x.feature || "unknown";
+      byFeature[feature] = (byFeature[feature] || 0) + 1;
 
-    const created = x.createdAt?.toDate ? x.createdAt.toDate() : null;
-    if (created) {
-      const key = created.toISOString().slice(0, 10);
-      byDay[key] = (byDay[key] || 0) + 1;
-    }
+      const created = x.createdAt?.toDate ? x.createdAt.toDate() : null;
+      if (created) {
+        const key = created.toISOString().slice(0, 10);
+        byDay[key] = (byDay[key] || 0) + 1;
+      }
 
-    if (x.ok) {
-      okCount++;
-      if (x.source === "cache") cacheCount++;
-      else ollamaOk++;
-    } else {
-      failCount++;
-      const r = x.reason || "unknown";
-      byReason[r] = (byReason[r] || 0) + 1;
-    }
+      if (x.ok) {
+        okCount++;
+        if (x.source === "cache") cacheCount++;
+        else ollamaOk++;
+      } else {
+        failCount++;
+        const r = x.reason || "unknown";
+        byReason[r] = (byReason[r] || 0) + 1;
+      }
 
-    // Do tre TB chi tinh request that su qua Ollama (khong tinh cache)
-    if (x.ok && x.source !== "cache" && typeof x.latencyMs === "number") {
-      latencySum += x.latencyMs;
-      latencyN++;
-    }
+      // Do tre TB chi tinh request that su qua Ollama (khong tinh cache)
+      if (x.ok && x.source !== "cache" && typeof x.latencyMs === "number") {
+        latencySum += x.latencyMs;
+        latencyN++;
+      }
+    });
+
+    const pct = (n) => (total ? Math.round((n / total) * 1000) / 10 : 0);
+    return {
+      days,
+      total,
+      okCount,
+      ollamaOk,
+      cacheCount,
+      failCount,
+      ollamaPct: pct(ollamaOk),
+      cachePct: pct(cacheCount),
+      fallbackPct: pct(failCount), // request ma app phai fallback sang cloud
+      avgLatencyMs: latencyN ? Math.round(latencySum / latencyN) : 0,
+      byReason: Object.entries(byReason).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value),
+      byFeature: Object.entries(byFeature).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value),
+      byDay: Object.entries(byDay).map(([date, value]) => ({ date, value })).sort((a, b) => a.date.localeCompare(b.date)),
+      truncated: total >= 1000,
+    };
   });
-
-  const pct = (n) => (total ? Math.round((n / total) * 1000) / 10 : 0);
-  return {
-    days,
-    total,
-    okCount,
-    ollamaOk,
-    cacheCount,
-    failCount,
-    ollamaPct: pct(ollamaOk),
-    cachePct: pct(cacheCount),
-    fallbackPct: pct(failCount), // request ma app phai fallback sang cloud
-    avgLatencyMs: latencyN ? Math.round(latencySum / latencyN) : 0,
-    byReason: Object.entries(byReason).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value),
-    byFeature: Object.entries(byFeature).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value),
-    byDay: Object.entries(byDay).map(([date, value]) => ({ date, value })).sort((a, b) => a.date.localeCompare(b.date)),
-    truncated: total >= 5000,
-  };
 }

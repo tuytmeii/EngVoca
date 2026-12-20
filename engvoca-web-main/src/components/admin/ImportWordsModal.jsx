@@ -620,7 +620,7 @@ export default function ImportWordsModal({
                                     {isEditing("word") ? (
                                       <input
                                         autoFocus
-                                        className="w-full px-2 py-1 text-sm border border-blue-400 rounded-lg outline-none bg-white font-medium"
+                                        className="w-full px-2 py-1 text-sm border border-blue-400 rounded-lg outline-none bg-surface-elevated font-medium"
                                         defaultValue={w.word || ""}
                                         onBlur={(e) => { handleCellEdit(i, "word", e.target.value); commitEdit(); }}
                                         onKeyDown={(e) => { if (e.key === "Enter") { handleCellEdit(i, "word", e.target.value); commitEdit(); } if (e.key === "Escape") setEditingCell(null); }}
@@ -639,7 +639,7 @@ export default function ImportWordsModal({
                                     {isEditing("meaning") ? (
                                       <input
                                         autoFocus
-                                        className="w-full px-2 py-1 text-sm border border-blue-400 rounded-lg outline-none bg-white"
+                                        className="w-full px-2 py-1 text-sm border border-blue-400 rounded-lg outline-none bg-surface-elevated"
                                         defaultValue={w.meaning || ""}
                                         onBlur={(e) => { handleCellEdit(i, "meaning", e.target.value); commitEdit(); }}
                                         onKeyDown={(e) => { if (e.key === "Enter") { handleCellEdit(i, "meaning", e.target.value); commitEdit(); } if (e.key === "Escape") setEditingCell(null); }}

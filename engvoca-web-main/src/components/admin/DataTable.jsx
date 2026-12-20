@@ -10,7 +10,6 @@ import {
   ChevronsLeft,
   ChevronsRight,
   Search,
-  Loader2,
 } from "lucide-react";
 
 /**
@@ -29,8 +28,11 @@ import {
  * @param {string} props.emptyIcon
  * @param {React.ReactNode} props.actions - Bulk action buttons
  * @param {boolean} props.searchable - Show search input
- * @param {string} props.searchPlaceholder
+ * @param {string} props.initialSearchQuery - Initial search query from route
+ * @param {Function} props.searchValue - Optional function returning searchable text for a row
+ * @param {string[]} props.searchKeys - Optional extra row keys to include in search
  */
+
 export default function DataTable({
   columns = [],
   data = [],
@@ -45,25 +47,29 @@ export default function DataTable({
   actions,
   searchable = false,
   searchPlaceholder = "Tìm kiếm...",
+  initialSearchQuery = "",
+  searchValue,
+  searchKeys = [],
 }) {
   const [sortKey, setSortKey] = useState(null);
   const [sortDir, setSortDir] = useState("asc");
   const [currentPage, setCurrentPage] = useState(0);
   const [selectedIds, setSelectedIds] = useState(new Set());
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQuery, setSearchQuery] = useState(initialSearchQuery);
 
   // Search filter
   const filteredData = useMemo(() => {
     if (!searchQuery.trim()) return data;
     const q = searchQuery.toLowerCase();
-    return data.filter((row) =>
-      columns.some((col) => {
-        const val = row[col.key];
-        if (val == null) return false;
-        return String(val).toLowerCase().includes(q);
-      })
-    );
-  }, [data, searchQuery, columns]);
+    return data.filter((row) => {
+      const columnValues = columns.map((col) => row[col.key]);
+      const extraValues = searchKeys.map((key) => row[key]);
+      const customValue = searchValue?.(row);
+      return [...columnValues, ...extraValues, customValue]
+        .filter((value) => value != null)
+        .some((value) => String(value).toLowerCase().includes(q));
+    });
+  }, [data, searchQuery, columns, searchKeys, searchValue]);
 
   // Sort
   const sortedData = useMemo(() => {
